@@ -157,7 +157,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
           {/* Tipo de Closet */}
           <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/25">
             <h5 className="font-semibold text-blue-300 mb-3">Tipo de Closet</h5>
-            <Select value={type} disabled={doorType === "abierto"} onValueChange={(value) => setType(value as ClosetConfig["type"])}>
+            <Select value={type} onValueChange={(value) => setType(value as ClosetConfig["type"])}>
               <SelectTrigger className="h-10 bg-card">
                 <SelectValue placeholder="Selecciona el tipo" />
               </SelectTrigger>
@@ -170,7 +170,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
               </SelectContent>
             </Select>
             {doorType === "abierto" && (
-              <p className="mt-2 text-xs text-amber-300">Concepto abierto (vestier): sin puertas y con regrueso, siempre se cobra en la gama más alta (Deluxe). La luz LED se cobra aparte.</p>
+              <p className="mt-2 text-xs text-amber-300">Concepto abierto (vestier): sin puertas y con regrueso. Por defecto se cobra en la gama más alta (Deluxe); si el cliente pide menos calidad, puedes elegir Premium o Estándar aquí. La luz LED se cobra aparte.</p>
             )}
             <div className="mt-3 p-3 bg-blue-500/15 rounded">
               <p className="text-sm text-blue-300">
@@ -227,7 +227,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
             </div>
             <Select value={doorType} onValueChange={(value) => {
               setDoorType(value as ClosetConfig["doorType"]);
-              if (value === "abierto") setType("deluxe"); // el concepto abierto (vestier) siempre se cobra en la gama más alta
+              if (value === "abierto") setType("deluxe"); // el concepto abierto (vestier) arranca en la gama más alta, pero se puede bajar a mano
             }}>
               <SelectTrigger className="h-10 bg-card">
                 <SelectValue placeholder="Selecciona el tipo" />

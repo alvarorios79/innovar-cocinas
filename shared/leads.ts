@@ -58,3 +58,14 @@ export function normalizeLeadPhone(raw: string, countryCode = "57"): string {
 
 /** Número de WhatsApp de Innovar (único número de contacto con clientes). */
 export const INNOVAR_WHATSAPP = "573136802025";
+
+/**
+ * ¿Parece publicidad o spam? (enlaces, ofertas de agencias, cripto, apuestas…).
+ * Se evalúa solo el nombre y el mensaje; los correos se ignoran. Un interesado dudoso NO se borra:
+ * queda en «No le interesó» sin avisar al equipo, y se puede recuperar desde ahí.
+ */
+export function looksLikeSpamLead(name: string | null | undefined, message: string | null | undefined): boolean {
+  const text = `${name || ""}\n${message || ""}`.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, " ").toLowerCase();
+  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|ru|xyz|info|biz|top|site|online|shop|cn)\b|t\.me\/|bit\.ly/.test(text)) return true;
+  return /\b(seo|posicionamiento web|marketing digital|agencia de|bitcoin|cripto|criptomoneda|casino|apuestas|viagra|pr[eé]stamo|inversi[oó]n garantizada|ganar dinero|oferta especial|haz clic|click aqu[ií]|dise[nñ]o de p[aá]ginas web|tr[aá]fico web|backlinks?)\b/.test(text);
+}

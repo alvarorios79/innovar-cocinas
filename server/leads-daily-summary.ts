@@ -44,6 +44,8 @@ export async function sendLeadsDailySummary(now = new Date()): Promise<number> {
       .where(and(eq(notifications.userId, userId), eq(notifications.referenceType, REF_TYPE), gte(notifications.createdAt, since)))
       .limit(1);
     if (already.length) continue;
+    // El resumen de ayer ya no sirve: se borra para que la campanita no se llene de resúmenes viejos.
+    await d.delete(notifications).where(and(eq(notifications.userId, userId), eq(notifications.referenceType, REF_TYPE)));
     await createAndSendNotification(userId, { title: "☀️ Interesados de hoy", body, type: "cita", referenceType: REF_TYPE, url: "/interesados" });
     sent++;
   }

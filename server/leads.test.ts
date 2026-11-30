@@ -135,3 +135,15 @@ describe("Interesados — página pública", () => {
     await expect(publicCaller("x").leads.list({ view: "todos" })).rejects.toThrow();
   });
 });
+
+import { looksLikeSpamLead } from "@shared/leads";
+describe("looksLikeSpamLead", () => {
+  it("detecta enlaces y ofertas de agencias", () => {
+    expect(looksLikeSpamLead("Juan", "Visita www.mipagina.com y mejora tu SEO")).toBe(true);
+    expect(looksLikeSpamLead("Ana", "Ganar dinero con bitcoin")).toBe(true);
+  });
+  it("no marca a un cliente real ni por su correo", () => {
+    expect(looksLikeSpamLead("María Pérez", "Quiero una cocina en L.\nCorreo: maria@gmail.com")).toBe(false);
+    expect(looksLikeSpamLead("Carlos", "✉️ Escribió desde la página (/contacto). Necesito un closet")).toBe(false);
+  });
+});

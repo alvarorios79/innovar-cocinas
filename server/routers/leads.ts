@@ -9,11 +9,11 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import * as db from "../db";
-import { leads } from "../../drizzle/schema";
+import { leads, notifications } from "../../drizzle/schema";
 import { sanitizeText } from "../sanitize";
 import {
   LEAD_OPEN_STATUSES, LEAD_SOURCE_VALUES, LEAD_STATUS_VALUES, LEAD_WORK_TYPE_VALUES,
-  leadSourceLabel, leadWorkTypesText, normalizeLeadPhone,
+  leadSourceLabel, leadWorkTypesText, looksLikeSpamLead, normalizeLeadPhone,
 } from "@shared/leads";
 
 const STAFF_ROLES = ["super_admin", "admin", "comercial"];
@@ -27,6 +27,17 @@ async function database() {
   const d = await db.getDb();
   if (!d) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Base de datos no disponible" });
   return d;
+}
+
+/** Borra de la campanita de todo el equipo los avisos de este interesado (ya lo atendieron, lo descartaron o lo borraron). */
+export async function clearLeadNotifications(leadId: number) {
+  try {
+    const d = await db.getDb();
+    if (!d) return;
+    await d.delete(notifications).where(and(eq(notifications.referenceType, "lead"), eq(notifications.referenceId, leadId)));
+  } catch (err) {
+    console.error("[Interesados] No se pudieron limpiar los avisos:", err);
+  }
 }
 
 /** Aviso (campanita + push) a super_admin, admin y comercial. */
@@ -60,6 +71,14 @@ export async function saveIncomingLead(input: {
     location: input.location ? sanitizeText(input.location) : null,
     message: input.message ? sanitizeText(input.message) : null,
   };
+  // Publicidad o spam: se guarda en «No le interesó» (recuperable) y NO se avisa al equipo.
+  if (looksLikeSpamLead(fields.name, fields.message)) {
+    const [spam] = await d.insert(leads).values({
+      ...fields, whatsappPhone: input.phone, source: input.source, status: "descartado",
+      notes: "Marcado automáticamente como posible spam o publicidad.",
+    }).returning({ id: leads.id });
+    return { id: spam.id, repeated: false };
+  }
   const [open] = input.phone ? await d.select().from(leads).where(and(
     eq(leads.whatsappPhone, input.phone), isNull(leads.deletedAt), inArray(leads.status, LEAD_OPEN_STATUSES),
   )).limit(1) : [];
@@ -70,7 +89,11 @@ export async function saveIncomingLead(input: {
       name: fields.name, workTypes, location: fields.location || open.location, message: message || null,
       status: "nuevo", updatedAt: new Date().toISOString(),
     }).where(eq(leads.id, open.id));
-    void notifyTeamNewLead({ id: open.id, name: fields.name, workTypes, location: fields.location || open.location, source: open.source }, true);
+    // Si sigue sin atender («nuevo») y se avisó hace menos de un día, NO se vuelve a avisar: ya hay un aviso pendiente.
+    const horas = (Date.now() - new Date(String(open.updatedAt).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(open.updatedAt)) ? "" : "Z")).getTime()) / 3600000;
+    if (open.status !== "nuevo" || !(horas < 24)) {
+      void notifyTeamNewLead({ id: open.id, name: fields.name, workTypes, location: fields.location || open.location, source: open.source }, true);
+    }
     return { id: open.id, repeated: true };
   }
   const [row] = await d.insert(leads).values({
@@ -221,6 +244,7 @@ export const leadsRouter = router({
       if (input.workTypes) set.workTypes = input.workTypes.join(",") || null;
       if (input.source) set.source = input.source;
       await d.update(leads).set(set as any).where(eq(leads.id, input.id));
+      if (input.status && input.status !== "nuevo") await clearLeadNotifications(input.id);
       return { success: true };
     }),
 
@@ -234,6 +258,7 @@ export const leadsRouter = router({
         status: "cita_agendada", appointmentId: input.appointmentId, clientId: input.clientId ?? null,
         followUpDate: null, updatedAt: new Date().toISOString(),
       }).where(eq(leads.id, input.id));
+      await clearLeadNotifications(input.id);
       return { success: true };
     }),
 
@@ -243,6 +268,7 @@ export const leadsRouter = router({
       assertStaff(ctx.user.role);
       const d = await database();
       await d.update(leads).set({ deletedAt: new Date().toISOString() }).where(eq(leads.id, input.id));
+      await clearLeadNotifications(input.id);
       return { success: true };
     }),
 });

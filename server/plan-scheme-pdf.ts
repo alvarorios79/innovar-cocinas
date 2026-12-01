@@ -186,7 +186,7 @@ export function drawClosetPages(doc: any, closets: Array<EsquemaCloset & { title
           case "cajoneraRepisas": { const cj = n("cajones", 4), r = n("repisas", 3), hh = H * 0.45; for (let i = 0; i <= cj; i++) hl(H - hh + (i * hh) / cj - 2); for (let i = 1; i <= r; i++) hl((H * 0.5 * i) / (r + 1)); break; }
           case "torreRepisas": case "entrepanos": { const r = n("repisas", 6); for (let i = 1; i <= r; i++) hl((H * i) / (r + 1)); break; }
           case "estanteriaAbierta": case "esquineroCuadrado": { const r = n("niveles", 4); for (let i = 1; i < r; i++) hl((H * i) / r); break; }
-          case "zapatero": { const r = n("niveles", 6); for (let i = 1; i < r; i++) hl(H * 0.35 + (H * 0.62 * i) / r); break; }
+          case "zapatero": case "zapateroRiel": { const r = n("niveles", 6); for (let i = 1; i < r; i++) hl(H * 0.35 + (H * 0.62 * i) / r); break; }
           case "cubiculos": { const cc = n("columnas", 2), r = n("niveles", 6); for (let i = 1; i < r; i++) hl((H * i) / r); for (let i = 1; i < cc; i++) doc.moveTo(x + (w * i) / cc, top + 3).lineTo(x + (w * i) / cc, top + H - 3).stroke(); break; }
           case "maletero": hl(H * 0.16); break;
           case "esquineroColgadero": hl(H * 0.2); break;

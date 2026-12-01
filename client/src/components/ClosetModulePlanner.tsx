@@ -39,7 +39,7 @@ function DibujoModulo({ m, x, w, h }: { m: ModuloCloset; x: number; w: number; h
     case "cajoneraRepisas": { const c = n("cajones", 4), r = n("repisas", 3), hh = h * 0.45; for (let i = 0; i < c; i++) caja(h - hh + (i * hh) / c, hh / c, `c${i}`); for (let i = 1; i <= r; i++) linea((h * 0.5 * i) / (r + 1) , `r${i}`); break; }
     case "torreRepisas": case "entrepanos": { const r = n("repisas", 6); for (let i = 1; i <= r; i++) linea((h * i) / (r + 1), `r${i}`); break; }
     case "estanteriaAbierta": { const r = n("niveles", 4); for (let i = 1; i < r; i++) linea((h * i) / r, `r${i}`); break; }
-    case "zapatero": { const r = n("niveles", 6); for (let i = 1; i < r; i++) linea(h * 0.35 + ((h * 0.62) * i) / r, `r${i}`); break; }
+    case "zapatero": case "zapateroRiel": { const r = n("niveles", 6); for (let i = 1; i < r; i++) linea(h * 0.35 + ((h * 0.62) * i) / r, `r${i}`); break; }
     case "cubiculos": { const c = n("columnas", 2), r = n("niveles", 6); for (let i = 1; i < r; i++) linea((h * i) / r, `r${i}`); for (let i = 1; i < c; i++) items.push(<line key={`v${i}`} x1={x + (w * i) / c} x2={x + (w * i) / c} y1={3} y2={h - 3} stroke={g} strokeWidth={1.2} />); break; }
     case "maletero": caja(2, h * 0.16, "m"); break;
     case "esquineroCuadrado": { const r = n("niveles", 5); for (let i = 1; i < r; i++) linea((h * i) / r, `r${i}`); break; }

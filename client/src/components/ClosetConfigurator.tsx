@@ -21,6 +21,7 @@ import { sugerirDistribucion, planClosetDeLevantamiento, ACCESORIOS_LEVANTAMIENT
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { fm } from "@/components/InputMetros";
+import { EXTRAS_CLOSET, extrasDesdePlan, lineasExtras, totalExtras, INCLUIDO_POR_PARED } from "@shared/closetExtras";
 
 export interface ClosetConfig {
   type: "estandar" | "premium" | "deluxe" | "especial";
@@ -40,6 +41,10 @@ export interface ClosetConfig {
   ledPrice?: number;
   accessories?: Record<string, boolean | undefined>; // claves en shared/closetComponentes.ts (las antiguas se conservan)
   cantidades?: Record<string, number>;
+  extrasCant?: Record<string, number>;                   // adicionales que se cobran aparte (lo que pasa de lo incluido en cada pared)
+  extras?: Array<{ key: string; label: string; cantidad: number; precio: number }>;
+  extrasTotal?: number;
+  reglaIncluido?: boolean;                               // closet hecho con la regla «incluido en el metraje + adicionales»
   fromLevantamiento?: ClosetLevantamiento | null;       // lo que midió el medidor en la visita (se conserva para consultarlo y sugerir la distribución)
   modulePlan?: PlanCloset | null;                       // distribución por módulos (opcional; no cambia el precio)
   medidasCm?: Record<string, number>;                   // ancho de cada componente (cm guardado; se escribe en metros)                  // cuántos de cada componente (cajoneros, colgaderos…)
@@ -99,6 +104,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
   // Accesorios del closet
   const [acc, setAcc] = useState<Record<string, boolean | undefined>>({ ...(config?.accessories || {}) });
   const [cantidades, setCantidades] = useState<Record<string, number>>({ ...(config?.cantidades || {}) });
+  const [extrasCant, setExtrasCant] = useState<Record<string, number>>({ ...(config?.extrasCant || {}) });
   const [fromLev] = useState<ClosetLevantamiento | null>((config?.fromLevantamiento as ClosetLevantamiento) || null);
   const [sugerencia, setSugerencia] = useState<{ resumen: string[]; sinCupo: string[] } | null>(null);
   const [modulePlan, setModulePlan] = useState<PlanCloset | null>((config?.modulePlan as PlanCloset) || null);
@@ -120,6 +126,10 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
     if (incluyeLed) {
       subtotal += ledMetros * ledPriceNow;
     }
+    // Adicionales (lo que pasa del conjunto incluido en cada pared): no aplican al concepto abierto (vestier), que se arma módulo por módulo
+    const lineasAdic = doorType === "abierto" ? [] : lineasExtras(extrasCant, getPrice);
+    const extrasTot = totalExtras(lineasAdic);
+    subtotal += extrasTot;
 
     const newConfig: ClosetConfig = {
       type,
@@ -141,12 +151,16 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
       cantidades,
       medidasCm,
       modulePlan,
+      extrasCant: doorType === "abierto" ? {} : extrasCant,
+      extras: lineasAdic,
+      extrasTotal: extrasTot,
+      reglaIncluido: doorType !== "abierto",
       fromLevantamiento: fromLev,
     };
 
     onChange(newConfig);
   }, [type, width, height, doorType, notes, includeTransport, transportCost, includeDismantle, dismantlePriceNow, incluyeLed, ledMetros, ledPriceNow, getPrice(CLOSET_CODES[type]),
-      acc, cantidades, medidasCm, modulePlan]);
+      acc, cantidades, medidasCm, modulePlan, extrasCant]);
 
   const squareMeters = (parseFloat(width) || 0) * (parseFloat(height) || 0);
   const closetBase = CLOSET_TYPES[type] || CLOSET_TYPES.estandar;
@@ -155,7 +169,9 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
   const transport = includeTransport ? transportCost : 0;
   const dismantle = includeDismantle ? dismantlePriceNow : 0;
   const ledTotal = incluyeLed ? ledMetros * ledPriceNow : 0;
-  const subtotal = baseSubtotal + transport + dismantle + ledTotal;
+  const lineasAdicUI = doorType === "abierto" ? [] : lineasExtras(extrasCant, getPrice);
+  const extrasTotUI = totalExtras(lineasAdicUI);
+  const subtotal = baseSubtotal + transport + dismantle + ledTotal + extrasTotUI;
 
   return (
     <Card className="mt-4 border-blue-300">
@@ -270,6 +286,41 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
           {/* Distribución por módulos (opcional) */}
           <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan} />
 
+          {/* Adicionales: lo que pasa de lo incluido en el metraje se cobra aparte */}
+          {doorType !== "abierto" && (
+            <div className="bg-amber-400/5 p-4 rounded-lg border border-amber-400/30 space-y-3">
+              <div>
+                <h5 className="font-semibold text-amber-200">Adicionales (se cobran aparte)</h5>
+                <p className="text-xs text-white/70">
+                  Cada pared incluye en el metraje: maletero, divisor, doble colgadero, {INCLUIDO_POR_PARED.entrepanos} entrepaños, cajonero doble ({INCLUIDO_POR_PARED.cajones} cajones) y zapatero sencillo, más las puertas.
+                  Todo lo que pase de eso se cobra por unidad. En una L o U, si una pared es más corta, queda compensado: los metros se cobran igual.
+                </p>
+              </div>
+              {modulePlan && modulePlan.enabled !== false && (
+                <Button type="button" size="sm" variant="outline" onClick={() => { setExtrasCant(extrasDesdePlan(modulePlan)); toast.success("Adicionales calculados desde la distribución"); }}>
+                  Calcular desde la distribución
+                </Button>
+              )}
+              <div className="grid gap-2">
+                {EXTRAS_CLOSET.map((e) => {
+                  const precio = getPrice(e.code) || 0;
+                  const cant = Number(extrasCant[e.key]) || 0;
+                  return (
+                    <div key={e.key} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="min-w-[220px] flex-1 text-white/85">{e.label}</span>
+                      <Input type="number" min={0} step={1} value={cant || ""} placeholder="0" aria-label={e.label}
+                        onChange={(ev) => setExtrasCant((prev) => { const n = { ...prev }; const v = Math.max(0, parseInt(ev.target.value) || 0); if (v) n[e.key] = v; else Reflect.deleteProperty(n, e.key); return n; })}
+                        className="h-8 w-20 text-center" />
+                      <span className={`text-xs w-48 ${precio > 0 ? "text-white/60" : "text-amber-300"}`}>{precio > 0 ? `$${precio.toLocaleString()} c/u${cant ? ` = $${(precio * cant).toLocaleString()}` : ""}` : "sin precio en el Motor"}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {extrasTotUI > 0 && <p className="text-sm font-semibold text-amber-200">Total adicionales: ${extrasTotUI.toLocaleString()}</p>}
+              {lineasAdicUI.some((l) => l.precio <= 0) && <p className="text-xs text-amber-300">Hay adicionales sin precio: póngalo en Motor de Cotización → Closets para que se cobren.</p>}
+            </div>
+          )}
+
           {/* Tipo de Puertas */}
           <div className="bg-white/[0.03] p-4 rounded-lg border border-[rgba(106,207,199,0.12)]">
             <div className="flex items-center gap-2 mb-3">
@@ -383,6 +434,12 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
                   <div className="flex justify-between text-blue-300">
                     <span>+ Luz LED ({ledMetros} ml):</span>
                     <span className="font-medium">${ledTotal.toLocaleString()}</span>
+                  </div>
+                )}
+                {extrasTotUI > 0 && (
+                  <div className="flex justify-between text-blue-300">
+                    <span>+ Adicionales (se cobran aparte):</span>
+                    <span className="font-medium">${extrasTotUI.toLocaleString()}</span>
                   </div>
                 )}
                 {includeDismantle && (

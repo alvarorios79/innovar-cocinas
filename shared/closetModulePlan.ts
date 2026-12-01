@@ -46,6 +46,8 @@ export const CATALOGO_CLOSET: CatalogoCloset[] = [
     params: [{ key: "repisas", label: "Entrepaños", min: 1, max: 12, def: 5 }], texto: (m) => `${plural(p(m, "repisas", 5), "entrepaño", "entrepaños")}` },
   { key: "zapatero", label: "Zapatero", short: "Zapatero", ancho: 0.80, min: 0.40, max: 1.20,
     params: [{ key: "niveles", label: "Niveles", min: 2, max: 12, def: 6 }], texto: (m) => `Zapatero de ${p(m, "niveles", 6)} niveles` },
+  { key: "zapateroRiel", label: "Zapatero con riel (extraíble)", short: "Zapatero riel", ancho: 0.80, min: 0.40, max: 1.20,
+    params: [{ key: "niveles", label: "Niveles", min: 2, max: 12, def: 5 }], texto: (m) => `Zapatero con riel (extraíble) de ${p(m, "niveles", 5)} niveles` },
   { key: "estanteriaAbierta", label: "Estantería abierta decorativa", short: "Estantería", ancho: 0.45, min: 0.25, max: 0.90,
     params: [{ key: "niveles", label: "Niveles", min: 2, max: 8, def: 4 }], texto: (m) => `Estantería abierta decorativa de ${p(m, "niveles", 4)} niveles` },
   // Otros

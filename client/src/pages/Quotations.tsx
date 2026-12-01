@@ -1029,6 +1029,10 @@ export default function Quotations() {
             medidasCm: { ...((item.closetConfig as any).medidasCm || {}) },
             modulePlan: (item.closetConfig as any).modulePlan ?? null,
             fromLevantamiento: (item.closetConfig as any).fromLevantamiento ?? null,
+            extrasCant: { ...((item.closetConfig as any).extrasCant || {}) },
+            extras: (item.closetConfig as any).extras ?? [],
+            extrasTotal: (item.closetConfig as any).extrasTotal ?? 0,
+            reglaIncluido: (item.closetConfig as any).reglaIncluido ?? false,
           } : undefined,
           tvCenterConfig: item.tvCenterConfig ? {
             ...item.tvCenterConfig, // conserva pricingVersion y campos de la versión 2

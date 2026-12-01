@@ -289,6 +289,25 @@ export async function runMigrations() {
               SELECT 'otros', 'BANO_POCETA', 'Baño: poceta excavada (1.ª)', 'Se suma a la piedra del excavado (precio por ml de los mesones de cocina).', 440000, 'unidad', 44
               WHERE NOT EXISTS (SELECT 1 FROM "pricingConfig" WHERE "code" = 'BANO_POCETA')`,
     },
+    {
+      // Closets (1 dic 2026): adicionales que se cobran aparte (lo que pasa del conjunto incluido en cada pared). Quedan en $0: Álvaro pone el valor en el Motor.
+      name: "closet_extras_1",
+      sql: `INSERT INTO "pricingConfig" ("category", "code", "name", "description", "value", "unit", "sortOrder")
+              SELECT 'closets', v.code, v.name, 'Adicional de closet: se cobra por unidad cuando pasa de lo incluido en el metraje (por pared). En $0 hasta que se ponga el valor.', 0, v.unit, v.orden
+              FROM (VALUES
+                ('CLOSET_EXTRA_CAJON', 'Closet adicional: cajón', 'unidad', 50),
+                ('CLOSET_EXTRA_ENTREPANO', 'Closet adicional: entrepaño', 'unidad', 51),
+                ('CLOSET_EXTRA_ZAPATERO', 'Closet adicional: zapatero sencillo', 'unidad', 52),
+                ('CLOSET_EXTRA_ZAPATERO_RIEL', 'Closet adicional: zapatero con riel', 'unidad', 53),
+                ('CLOSET_EXTRA_COLGADERO_DOBLE', 'Closet adicional: doble colgadero', 'unidad', 54),
+                ('CLOSET_EXTRA_COLGADERO_SENCILLO', 'Closet adicional: colgadero sencillo', 'unidad', 55),
+                ('CLOSET_EXTRA_MALETERO', 'Closet adicional: maletero', 'unidad', 56),
+                ('CLOSET_EXTRA_CUBICULOS', 'Closet adicional: módulo de cubículos', 'unidad', 57),
+                ('CLOSET_EXTRA_ESTANTERIA', 'Closet adicional: estantería abierta decorativa', 'unidad', 58),
+                ('CLOSET_EXTRA_ESQUINERO', 'Closet adicional: esquinero', 'unidad', 59)
+              ) AS v(code, name, unit, orden)
+              WHERE NOT EXISTS (SELECT 1 FROM "pricingConfig" p WHERE p."code" = v.code)`,
+    },
   ];
 
   for (const m of migrations) {

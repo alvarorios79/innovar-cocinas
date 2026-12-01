@@ -266,11 +266,11 @@ function fzSignature(it: any): string {
     fca: it.fixedCostsAmount != null ? Number(it.fixedCostsAmount) : null,
     k: fzNorm(fzStripPlan(it.kitchenConfig)) ?? null,
     h: fzNorm(it.hardwareSelections) ?? null,
-    c: fzNorm(it.closetConfig) ?? null,
+    c: fzNorm(fzStripPlan(it.closetConfig)) ?? null,   // la distribución por módulos (modulePlan) es informativa: no cambia la firma de precios
     d: fzNorm(it.doorConfig) ?? null,
     t: fzNorm(it.tvCenterConfig) ?? null,
     m: fzNorm(it.countertopConfig) ?? null,
-    b: fzNorm(it.bathroomConfig) ?? null,
+    b: fzNorm(it.bathroomConfig && typeof it.bathroomConfig === "object" && !Array.isArray(it.bathroomConfig) ? (({ descripcionManual, ...resto }: any) => resto)(it.bathroomConfig) : it.bathroomConfig) ?? null,
     muebleCocina: fzNorm((it as any).muebleCocinaConfig) ?? null,
   });
 }

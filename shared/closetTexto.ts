@@ -1,4 +1,8 @@
 import { componentesMarcados } from "./closetComponentes";
+import { lineasDistribucion } from "./closetModulePlan";
+
+// Casillas de componentes que ya describe la distribución por módulos (si hay distribución, no se repiten en «Incluye»).
+const CUBIERTOS_POR_PLAN = new Set(["cajoneroSencillo", "doubleCajonero", "cajoneroTriple", "cajonero4", "dobleColgadero", "colgaderoSencillo", "torreRepisas", "cubiculos", "entrepanos", "estanteriaAbierta", "esquineroCuadrado", "zapatero", "espacioZapatos"]);
 
 // Texto de un closet para el PDF y el enlace público (una sola redacción, antes estaba duplicada y con errores).
 /** Texto fijo del vestier en concepto abierto: lo demás sale de las casillas de componentes que se marquen. */
@@ -22,12 +26,14 @@ export function lineasCloset(cc: any): string[] {
     if (doorLabels[cc.doorType]) lines.push(doorLabels[cc.doorType]);
   }
   lines.push("");
-  const a = cc.accessories || {};
+  const distribucion = lineasDistribucion(cc.modulePlan);
+  const conPlan = distribucion.length > 0;
+  const a = Object.fromEntries(Object.entries(cc.accessories || {}).filter(([k]) => !(conPlan && CUBIERTOS_POR_PLAN.has(k))));
   const hayMarcados = Object.values(a).some(Boolean);
   const incluye: string[] = [];
   if (hayMarcados) {
     incluye.push(...componentesMarcados(a, cc.cantidades, cc.medidasCm));
-  } else if (!abierto) {
+  } else if (!abierto && !conPlan) {
     // cotizaciones antiguas sin casillas: el closet siempre incluía esto
     incluye.push("Maletero", "Divisor", "Doble colgadero", "Entrepaños", "Doble cajonero", "Zapatero");
   }
@@ -35,6 +41,7 @@ export function lineasCloset(cc: any): string[] {
   if (cc.incluyeLed && cc.ledML > 0) incluye.push(`Iluminación LED interior (${cc.ledML} ml)`);
   lines.push("Incluye:");
   incluye.forEach((x) => lines.push(`• ${x}`));
+  if (conPlan) { lines.push(""); distribucion.forEach((x) => lines.push(x)); }
   if (cc.includeDismantle) lines.push("• Desmonte y desarmado del closet existente (no incluye el retiro de escombros del domicilio)");
   if (cc.notes && String(cc.notes).trim()) { lines.push(""); lines.push("Notas adicionales:"); lines.push(String(cc.notes).trim()); }
   return lines;

@@ -3,6 +3,7 @@
 import fs from "fs";
 import path from "path";
 import type { SchemeData, SchemeBlock } from "@shared/kitchenPlanScheme";
+import type { EsquemaCloset } from "@shared/closetModulePlan";
 
 interface Geo { PW: number; PH: number; ML: number; CW: number }
 const TEAL = "#00BCD4", DARK = "#1E2A3A", DGRAY = "#3A3A3A", MGRAY = "#6B7280", BORDER = "#D1D9E0", WHITE = "#FFFFFF";
@@ -143,4 +144,67 @@ export function drawSchemePages(doc: any, schemes: SchemeData[], g: Geo, newPage
   need(20);
   doc.fontSize(7).fillColor(MGRAY).font("Helvetica-Oblique")
     .text("Esquema de referencia. El diseño definitivo, el modelado 3D y los renders se presentan para su aprobación antes de fabricar.", ML, Y, { width: CW });
+}
+
+/** Hoja «Distribución del closet»: vista de frente de cada pared con sus módulos y medidas (esquema orientativo). */
+export function drawClosetPages(doc: any, closets: Array<EsquemaCloset & { title: string }>, g: Geo, newPage: () => number): void {
+  if (!closets?.length) return;
+  const { PW, PH, ML, CW } = g;
+  let Y = newPage();
+  const need = (h: number) => { if (Y + h > PH - 46) Y = newPage(); };
+  doc.rect(ML, Y, CW, 22).fill(DARK);
+  doc.rect(ML, Y, 4, 22).fill(TEAL);
+  doc.fontSize(10).fillColor(WHITE).font("Helvetica-Bold").text("DISTRIBUCIÓN DEL CLOSET", ML + 12, Y + 6, { width: CW - 20, lineBreak: false });
+  Y += 30;
+  doc.fontSize(7.5).fillColor(MGRAY).font("Helvetica")
+    .text("Así se distribuyen los módulos de su closet, vistos de frente, para que usted entienda mejor el proyecto. Es una guía orientativa, no el diseño final: el diseño definitivo, el modelado 3D y los renders se presentan para su aprobación antes de fabricar.", ML, Y, { width: CW });
+  Y += 28;
+  const FILLM = "#E8F4F3", STR = "#00897B";
+  closets.forEach((c) => {
+    need(40);
+    doc.fontSize(9).fillColor(DARK).font("Helvetica-Bold").text(`${c.title} — closet ${c.forma}`, ML, Y, { width: CW, lineBreak: false });
+    Y += 14;
+    c.paredes.filter((p) => p.modulos.length).forEach((p) => {
+      const s = Math.min(78, (CW - 6) / Math.max(p.largo, 1), 150 / Math.max(c.alto, 1));
+      const H = c.alto * s;
+      need(H + 40);
+      doc.fontSize(8).fillColor(DGRAY).font("Helvetica-Bold").text(p.nombre, ML, Y, { width: CW, lineBreak: false });
+      const top = Y + 12;
+      doc.rect(ML, top, p.largo * s, H).lineWidth(0.4).strokeColor(BORDER).stroke();
+      let x = ML + p.ini * s;
+      p.modulos.forEach((m) => {
+        const w = Math.max(m.ancho * s, 3);
+        doc.roundedRect(x + 0.6, top + 1, w - 1.2, H - 2, 1.5).fillAndStroke(FILLM, STR);
+        doc.lineWidth(0.6).strokeColor(STR);
+        const n = (k: string, d: number) => Number((m.params as any)?.[k] ?? d);
+        const hl = (yy: number) => doc.moveTo(x + 3, top + yy).lineTo(x + w - 3, top + yy).stroke();
+        switch (m.key) {
+          case "colgaderoDoble": hl(H * 0.22); hl(H * 0.6); break;
+          case "colgaderoSencillo": case "colgaderoElevador": hl(H * 0.2); break;
+          case "colgaderoZapatos": hl(H * 0.2); hl(H * 0.8); break;
+          case "cajonera": { const cj = n("cajones", 4), hh = Math.min(H * 0.6, cj * 24); for (let i = 0; i <= cj; i++) hl(H - hh + (i * hh) / cj - 2); break; }
+          case "cajoneraRepisas": { const cj = n("cajones", 4), r = n("repisas", 3), hh = H * 0.45; for (let i = 0; i <= cj; i++) hl(H - hh + (i * hh) / cj - 2); for (let i = 1; i <= r; i++) hl((H * 0.5 * i) / (r + 1)); break; }
+          case "torreRepisas": case "entrepanos": { const r = n("repisas", 6); for (let i = 1; i <= r; i++) hl((H * i) / (r + 1)); break; }
+          case "estanteriaAbierta": case "esquineroCuadrado": { const r = n("niveles", 4); for (let i = 1; i < r; i++) hl((H * i) / r); break; }
+          case "zapatero": { const r = n("niveles", 6); for (let i = 1; i < r; i++) hl(H * 0.35 + (H * 0.62 * i) / r); break; }
+          case "cubiculos": { const cc = n("columnas", 2), r = n("niveles", 6); for (let i = 1; i < r; i++) hl((H * i) / r); for (let i = 1; i < cc; i++) doc.moveTo(x + (w * i) / cc, top + 3).lineTo(x + (w * i) / cc, top + H - 3).stroke(); break; }
+          case "maletero": hl(H * 0.16); break;
+          case "esquineroColgadero": hl(H * 0.2); break;
+          default: break;
+        }
+        // nombre (vertical si el módulo es angosto) y medida
+        doc.fillColor(DGRAY).font("Helvetica-Bold");
+        if (w < 34) { doc.fontSize(5.5); doc.save(); doc.translate(x + w / 2 + 2, top + H / 2); doc.rotate(-90); doc.text(m.short, -26, -3, { width: 52, align: "center", lineBreak: false }); doc.restore(); }
+        else { doc.fontSize(6.5).text(m.short, x + 1.5, top + H - 20, { width: w - 3, align: "center", lineBreak: false }); }
+        doc.fillColor(DARK).font("Helvetica").fontSize(6.5).text(m.ancho.toFixed(2), x, top + H + 2, { width: w, align: "center", lineBreak: false });
+        x += m.ancho * s;
+      });
+      Y = top + H + 14;
+    });
+    if (c.esquinas.length) { need(10 * c.esquinas.length + 6); c.esquinas.forEach((t) => { doc.fontSize(7).fillColor(MGRAY).font("Helvetica").text(`• ${t}`, ML, Y, { width: CW, lineBreak: false }); Y += 10; }); Y += 4; }
+    Y += 4;
+  });
+  need(20);
+  doc.fontSize(7).fillColor(MGRAY).font("Helvetica-Oblique")
+    .text("Esquema de referencia, medidas en metros. El diseño definitivo, el modelado 3D y los renders se presentan para su aprobación antes de fabricar.", ML, Y, { width: CW });
 }

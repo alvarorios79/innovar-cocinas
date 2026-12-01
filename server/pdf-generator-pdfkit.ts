@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import { createWriteStream, existsSync, readFileSync, renameSync, unlinkSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { drawSchemePages } from "./plan-scheme-pdf";
+import { drawSchemePages, drawClosetPages } from "./plan-scheme-pdf";
 
 /** Firma de Álvaro Ríos (representante de Innovar), impresa en todas las cotizaciones. Si el archivo no está, el PDF sale igual sin ella. */
 function leerFirmaInnovar(): Buffer | null {
@@ -47,6 +47,7 @@ interface QuotationData {
   versionNumber?: number;
   baseQuotationNumber?: string;
   schemes?: any[];   // esquemas del plano de módulos de la cocina (última página)
+  closetSchemes?: any[]; // distribución de los closets por módulos (hoja «Distribución del closet»)
 }
 
 const TEAL   = "#00BCD4";
@@ -474,6 +475,13 @@ async function renderQuotationPDF(data: QuotationData, outputPath: string, D = 0
           drawSchemePages(doc, data.schemes, { PW, PH, ML, CW }, () => { doc.addPage(); doc.rect(0, 0, PW, 5).fill(TEAL); return 22; });
         }
       } catch (e) { console.error("[pdf] esquema de la cocina:", e); }
+
+      // ── DISTRIBUCIÓN DEL CLOSET (solo si algún closet tiene distribución por módulos) ──
+      try {
+        if (data.closetSchemes && data.closetSchemes.length > 0) {
+          drawClosetPages(doc, data.closetSchemes, { PW, PH, ML, CW }, () => { doc.addPage(); doc.rect(0, 0, PW, 5).fill(TEAL); return 22; });
+        }
+      } catch (e) { console.error("[pdf] distribución del closet:", e); }
 
       // ── FOOTER en todas las páginas ────────────────────────────────────────
       const { start, count } = doc.bufferedPageRange();

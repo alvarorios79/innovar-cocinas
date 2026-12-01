@@ -15,6 +15,8 @@ import { LayoutGrid, DoorOpen, Truck } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
 import { COMPONENTES_CLOSET } from "@shared/closetComponentes";
 import { InputM } from "@/components/InputMetros";
+import { ClosetModulePlanner } from "@/components/ClosetModulePlanner";
+import type { PlanCloset } from "@shared/closetModulePlan";
 
 export interface ClosetConfig {
   type: "estandar" | "premium" | "deluxe" | "especial";
@@ -34,6 +36,7 @@ export interface ClosetConfig {
   ledPrice?: number;
   accessories?: Record<string, boolean | undefined>; // claves en shared/closetComponentes.ts (las antiguas se conservan)
   cantidades?: Record<string, number>;
+  modulePlan?: PlanCloset | null;                       // distribución por módulos (opcional; no cambia el precio)
   medidasCm?: Record<string, number>;                   // ancho de cada componente (cm guardado; se escribe en metros)                  // cuántos de cada componente (cajoneros, colgaderos…)
 }
 
@@ -91,6 +94,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
   // Accesorios del closet
   const [acc, setAcc] = useState<Record<string, boolean | undefined>>({ ...(config?.accessories || {}) });
   const [cantidades, setCantidades] = useState<Record<string, number>>({ ...(config?.cantidades || {}) });
+  const [modulePlan, setModulePlan] = useState<PlanCloset | null>((config?.modulePlan as PlanCloset) || null);
   const [medidasCm, setMedidasCm] = useState<Record<string, number>>({ ...(config?.medidasCm || {}) });
 
   useEffect(() => {
@@ -129,11 +133,12 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
       accessories: acc,
       cantidades,
       medidasCm,
+      modulePlan,
     };
 
     onChange(newConfig);
   }, [type, width, height, doorType, notes, includeTransport, transportCost, includeDismantle, dismantlePriceNow, incluyeLed, ledMetros, ledPriceNow, getPrice(CLOSET_CODES[type]),
-      acc, cantidades, medidasCm]);
+      acc, cantidades, medidasCm, modulePlan]);
 
   const squareMeters = (parseFloat(width) || 0) * (parseFloat(height) || 0);
   const closetBase = CLOSET_TYPES[type] || CLOSET_TYPES.estandar;
@@ -218,6 +223,9 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
               </div>
             )}
           </div>
+
+          {/* Distribución por módulos (opcional) */}
+          <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan} />
 
           {/* Tipo de Puertas */}
           <div className="bg-white/[0.03] p-4 rounded-lg border border-[rgba(106,207,199,0.12)]">

@@ -1026,6 +1026,7 @@ export default function Quotations() {
             accessories: { ...(item.closetConfig.accessories || {}) },
             cantidades: { ...((item.closetConfig as any).cantidades || {}) },
             medidasCm: { ...((item.closetConfig as any).medidasCm || {}) },
+            modulePlan: (item.closetConfig as any).modulePlan ?? null,
           } : undefined,
           tvCenterConfig: item.tvCenterConfig ? {
             ...item.tvCenterConfig, // conserva pricingVersion y campos de la versión 2

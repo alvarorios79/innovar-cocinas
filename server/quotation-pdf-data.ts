@@ -6,6 +6,7 @@ import * as db from "./db";
 import { buildKitchenQuoteDescription, appendHouseStandards, specialFinishesLines } from "./kitchen-description";
 import { buildTVQuoteDescription } from "./tv-description";
 import { coloresDelPlan, buildScheme } from "@shared/kitchenPlanScheme";
+import { esquemaCloset } from "@shared/closetModulePlan";
 import { lineasSubMeson, textoLavaplatos } from "@shared/mesonPrecios";
 import { lineasCloset } from "@shared/closetTexto";
 import { lineasFrentePieza, lineaPintadoPieza } from "@shared/piezasTexto";
@@ -526,6 +527,20 @@ export async function buildQuotationPdfData(quotation: any, client: any, items: 
           if (sc) { (sc as any).imagenes3d = imagenes3dDe.get(it) || undefined; (sc as any).colores = coloresDelPlan(cfg.modulePlan); out.push(sc); }
         }
       } catch (e) { console.error('[pdf] esquema del plano:', e); }
+      return out;
+    })(),
+    // Distribución de los closets por módulos (hoja «Distribución del closet»); si algo falla, el PDF sale igual
+    closetSchemes: (() => {
+      const out: any[] = [];
+      try {
+        const closets = sortedItems.filter((x: any) => x.itemType === 'closet');
+        for (const it of closets) {
+          let cfg: any = it.closetConfig;
+          if (typeof cfg === 'string') cfg = JSON.parse(cfg);
+          const esq = esquemaCloset(cfg?.modulePlan);
+          if (esq) out.push({ ...esq, title: `Closet${closets.length > 1 ? ` · ítem ${it.itemNumber}` : ''}` });
+        }
+      } catch (e) { console.error('[pdf] distribución del closet:', e); }
       return out;
     })(),
     subtotal: String(parseFloat(String(quotation.subtotal)) || 0),

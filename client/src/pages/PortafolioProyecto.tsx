@@ -22,7 +22,7 @@ import { formatDate } from "@/lib/format";
 import { downloadMediaUrl, slug, uploadPortfolioPhoto, uploadProjectVideo } from "@/lib/portfolioMedia";
 import {
   AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Film, ImagePlus, Loader2, Megaphone,
-  ArrowRightLeft, CheckCircle2, Circle, ListChecks, MoreVertical, RotateCcw, Star, Trash2, Video, X,
+  ArrowRightLeft, CheckCircle2, Circle, ListChecks, MoreVertical, RotateCcw, RotateCw, Star, Trash2, Video, X,
 } from "lucide-react";
 import { MAX_VIDEO_BYTES, PORTFOLIO_SECTIONS, canEditPortfolio, formatBytes, type PortfolioSection } from "@shared/portfolio";
 import { HISTORIC_KINDS, WORK_KINDS, worksLabel, type WorkKind } from "@shared/workTypes";
@@ -215,6 +215,21 @@ export default function PortafolioProyecto() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const rotateMediaMut = trpc.portfolio.rotateMedia.useMutation({
+    onSuccess: (r) => {
+      afterChange();
+      // Si se giró desde el visor, mostrar la foto ya girada
+      setViewer((v) => v && {
+        ...v,
+        list: v.list.map((m) => { const x = r.results.find((y) => y.source === m.source && y.id === m.id); return x ? { ...m, url: x.url } : m; }),
+      });
+      toast.success(r.rotated === 1 ? "Foto girada" : `${r.rotated} fotos giradas${r.failed ? ` (${r.failed} no se pudieron girar)` : ""}`);
+    },
+    onError: (e) => toast.error(e.message || "No se pudo girar la foto"),
+  });
+  const rotateItems = (items: Media[], degrees: 90 | 180 | 270) =>
+    rotateMediaMut.mutate({ projectId, items: items.map((m) => ({ source: m.source, id: m.id })), degrees });
+
   const moveMediaMut = trpc.portfolio.moveMedia.useMutation({
     onSuccess: (r, v) => {
       afterChange();
@@ -636,6 +651,16 @@ export default function PortafolioProyecto() {
                         <Star className={`h-4 w-4 ${m.starred ? "fill-current" : ""}`} />{m.starred ? "Con estrella" : "Estrella"}
                       </Button>
                     )}
+                    {canEdit && (
+                      <>
+                        <Button size="sm" variant="outline" className="h-9 gap-1" title="Girar a la izquierda" disabled={rotateMediaMut.isPending} onClick={() => rotateItems([m], 270)}>
+                          {rotateMediaMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-9 gap-1" title="Girar a la derecha" disabled={rotateMediaMut.isPending} onClick={() => rotateItems([m], 90)}>
+                          <RotateCw className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                     <a href={downloadMediaUrl(m.url, `innovar-${slug(data.name)}-${m.key}.jpg`)} download>
                       <Button size="sm" variant="outline" className="h-9 gap-1"><Download className="h-4 w-4" /></Button>
                     </a>
@@ -673,6 +698,9 @@ export default function PortafolioProyecto() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Button size="sm" variant="outline" className="h-10 gap-1.5" disabled={!selected.size || rotateMediaMut.isPending} onClick={() => rotateItems(allMedia().filter((m) => selected.has(m.key)), 90)}>
+              {rotateMediaMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}Girar
+            </Button>
             <Button
               size="sm"
               variant="destructive"

@@ -18,6 +18,7 @@ import {
   FALLBACK_POST_TYPE, SOCIAL_NETWORK_KEYS, SOCIAL_POST_TYPE_KEYS, WEEKLY_PLAN,
   bogotaWeekday, bogotaYmd, monthStartYmd, weekStartYmd, type SocialPostType,
 } from "@shared/socialPosts";
+import { storagePut } from "../storage";
 import { countsOf, coverOf, loadPortfolio, postStatusOf, type PortfolioProject } from "../portfolio-data";
 
 async function database() {
@@ -162,6 +163,50 @@ export const portfolioRouter = router({
       });
       await purgeOldTrash(d);
       return { deleted: moved };
+    }),
+
+  /**
+   * Girar fotos (90° derecha, 90° izquierda o 180°). Se baja la imagen, se corrige la orientación de origen (EXIF),
+   * se gira, se sube como archivo nuevo (así nadie ve la versión vieja en caché) y se actualiza el enlace en la
+   * foto del proyecto o del levantamiento. El archivo anterior no se borra.
+   */
+  rotateMedia: protectedProcedure
+    .input(z.object({ projectId: z.number(), items: z.array(mediaItem).min(1).max(40), degrees: z.union([z.literal(90), z.literal(180), z.literal(270)]) }))
+    .mutation(async ({ ctx, input }) => {
+      assertEdit(ctx.user.role);
+      const d = await database();
+      const [p] = await loadPortfolio(d, { projectIds: [input.projectId], includeEmpty: true, includeHidden: true });
+      if (!p) throw new TRPCError({ code: "NOT_FOUND", message: "Proyecto no encontrado" });
+      const valid = new Set(Object.values(p.media).flat().map((m) => m.key));
+      const items = input.items.filter((it) => valid.has(keyOf(it.source, it.id)));
+      if (!items.length) throw new TRPCError({ code: "NOT_FOUND", message: "Esas fotos no están en este proyecto" });
+      const sharp = (await import("sharp")).default;
+      let rotated = 0;
+      const failed: number[] = [];
+      const results: { source: "foto" | "levantamiento"; id: number; url: string }[] = [];
+      for (const it of items) {
+        try {
+          const table: any = it.source === "foto" ? projectPhotos : technicalVisitPhotos;
+          const [row] = await d.select().from(table).where(eq(table.id, it.id)).limit(1);
+          const oldUrl: string | undefined = row && (it.source === "foto" ? row.photoUrl : row.url);
+          if (!oldUrl) { failed.push(it.id); continue; }
+          const res = await fetch(oldUrl);
+          if (!res.ok) { failed.push(it.id); continue; }
+          const original = Buffer.from(await res.arrayBuffer());
+          const upright = await sharp(original).rotate().toBuffer(); // aplica la orientación EXIF y la limpia
+          const turned = await sharp(upright).rotate(input.degrees).jpeg({ quality: 90 }).toBuffer();
+          const stored = await storagePut(`portafolio-girado/${input.projectId}/${it.source}-${it.id}-${Date.now()}.jpg`, turned, "image/jpeg");
+          if (it.source === "foto") await d.update(projectPhotos).set({ photoUrl: stored.url }).where(eq(projectPhotos.id, it.id));
+          else await d.update(technicalVisitPhotos).set({ url: stored.url, s3Key: stored.key }).where(eq(technicalVisitPhotos.id, it.id));
+          rotated++;
+          results.push({ source: it.source, id: it.id, url: stored.url });
+        } catch (e) {
+          console.error("[Portafolio] No se pudo girar la foto", it, e);
+          failed.push(it.id);
+        }
+      }
+      if (!rotated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo girar la foto. Intenta de nuevo." });
+      return { rotated, failed: failed.length, results };
     }),
 
   /**

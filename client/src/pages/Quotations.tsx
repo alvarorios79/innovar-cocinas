@@ -13,6 +13,7 @@ import { CountertopConfigurator, CountertopConfig, defaultCountertopConfig } fro
 import { cocinaDeLevantamiento } from "@shared/cocinaParedes";
 import { componentesMarcados } from "@shared/closetComponentes";
 import { conservarDescripcionBano } from "@shared/banoPrecios";
+import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
 import { LavaplatosSelector } from "@/components/LavaplatosSelector";
@@ -1027,6 +1028,7 @@ export default function Quotations() {
             cantidades: { ...((item.closetConfig as any).cantidades || {}) },
             medidasCm: { ...((item.closetConfig as any).medidasCm || {}) },
             modulePlan: (item.closetConfig as any).modulePlan ?? null,
+            fromLevantamiento: (item.closetConfig as any).fromLevantamiento ?? null,
           } : undefined,
           tvCenterConfig: item.tvCenterConfig ? {
             ...item.tvCenterConfig, // conserva pricingVersion y campos de la versión 2
@@ -1291,6 +1293,26 @@ export default function Quotations() {
       return vacio ? [nuevo, ...prev.slice(1)] : [...prev, nuevo];
     });
     toast.success(`Medidas del levantamiento cargadas: inferiores ${coc.lowerMeters.toFixed(2)} m · superiores ${coc.upperMeters.toFixed(2)} m${coc.ventanasSupM > 0 ? ` (ya sin ${coc.ventanasSupM.toFixed(2)} m de ventanas)` : ""}${coc.descMesonM > 0 ? ` · mesón −${coc.descMesonM.toFixed(2)} m por esquina` : ""}${coc.aproximado ? " (aproximado: levantamiento antiguo sin paredes)" : ""}. Revísalas y elige el tipo de cocina.`);
+  }, [fromVisitId, visitaLevantamiento, editingQuotation]);
+
+  // Closets del levantamiento del medidor: un ítem por closet de la visita (forma, paredes, alto, frente, LED y plano de módulos inicial)
+  const closetLevantamientoAplicado = useRef<number | null>(null);
+  useEffect(() => {
+    if (!fromVisitId || !visitaLevantamiento || closetLevantamientoAplicado.current === fromVisitId || editingQuotation) return;
+    const cls = closetsDeLevantamiento((visitaLevantamiento as any).measurements);
+    if (!cls.length) return;
+    closetLevantamientoAplicado.current = fromVisitId;
+    setItems((prev) => {
+      let out = [...prev];
+      cls.forEach((c) => {
+        const hayVacio = out.findIndex((it) => !it.itemType);
+        const base: any = { ...(out[0] || {}), _id: `item_${Date.now()}_${Math.random()}`, itemNumber: out.length + 1, itemType: "closet", description: "", quantity: "1", totalPrice: 0, closetConfig: { ...closetConfigDeLevantamiento(c), fromLevantamiento: c } };
+        if (hayVacio >= 0) out[hayVacio] = { ...out[hayVacio], itemType: "closet", quantity: "1", closetConfig: base.closetConfig } as any;
+        else out.push(base);
+      });
+      return out;
+    });
+    toast.success(`Closet${cls.length > 1 ? "s" : ""} del levantamiento cargado${cls.length > 1 ? "s" : ""}: ${cls.map((c) => `${c.anchoTotalM.toFixed(2)} m × ${c.altoM.toFixed(2)} m`).join(" y ")}`);
   }, [fromVisitId, visitaLevantamiento, editingQuotation]);
 
   const addItem = () => {

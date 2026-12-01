@@ -17,6 +17,10 @@ import { COMPONENTES_CLOSET } from "@shared/closetComponentes";
 import { InputM } from "@/components/InputMetros";
 import { ClosetModulePlanner } from "@/components/ClosetModulePlanner";
 import type { PlanCloset } from "@shared/closetModulePlan";
+import { sugerirDistribucion, planClosetDeLevantamiento, ACCESORIOS_LEVANTAMIENTO, TIPOS_ABERTURA, type ClosetLevantamiento } from "@shared/closetLevantamiento";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { fm } from "@/components/InputMetros";
 
 export interface ClosetConfig {
   type: "estandar" | "premium" | "deluxe" | "especial";
@@ -36,6 +40,7 @@ export interface ClosetConfig {
   ledPrice?: number;
   accessories?: Record<string, boolean | undefined>; // claves en shared/closetComponentes.ts (las antiguas se conservan)
   cantidades?: Record<string, number>;
+  fromLevantamiento?: ClosetLevantamiento | null;       // lo que midió el medidor en la visita (se conserva para consultarlo y sugerir la distribución)
   modulePlan?: PlanCloset | null;                       // distribución por módulos (opcional; no cambia el precio)
   medidasCm?: Record<string, number>;                   // ancho de cada componente (cm guardado; se escribe en metros)                  // cuántos de cada componente (cajoneros, colgaderos…)
 }
@@ -94,6 +99,8 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
   // Accesorios del closet
   const [acc, setAcc] = useState<Record<string, boolean | undefined>>({ ...(config?.accessories || {}) });
   const [cantidades, setCantidades] = useState<Record<string, number>>({ ...(config?.cantidades || {}) });
+  const [fromLev] = useState<ClosetLevantamiento | null>((config?.fromLevantamiento as ClosetLevantamiento) || null);
+  const [sugerencia, setSugerencia] = useState<{ resumen: string[]; sinCupo: string[] } | null>(null);
   const [modulePlan, setModulePlan] = useState<PlanCloset | null>((config?.modulePlan as PlanCloset) || null);
   const [medidasCm, setMedidasCm] = useState<Record<string, number>>({ ...(config?.medidasCm || {}) });
 
@@ -134,6 +141,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
       cantidades,
       medidasCm,
       modulePlan,
+      fromLevantamiento: fromLev,
     };
 
     onChange(newConfig);
@@ -223,6 +231,41 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
               </div>
             )}
           </div>
+
+          {/* Lo que midió el medidor en la visita */}
+          {fromLev && (
+            <div className="bg-amber-400/5 p-4 rounded-lg border border-amber-400/30 space-y-2">
+              <h5 className="font-semibold text-amber-200">Levantamiento del medidor</h5>
+              <p className="text-sm text-white/80">
+                Closet {fromLev.forma === "Lineal" ? "en línea" : fromLev.forma === "L" ? "en L" : fromLev.forma === "U" ? "en U" : "paralelo"} · {fromLev.paredes.map((p) => `${p.nombre}: ${fm(p.largoM * 100)} m`).join(" · ")} · alto {fm(fromLev.altoM * 100)} m · fondo {fm(fromLev.fondoM * 100)} m
+              </p>
+              {fromLev.aberturas.length > 0 && (
+                <p className="text-xs text-amber-200/90">Hay que cuidar: {fromLev.aberturas.map((a) => `${TIPOS_ABERTURA.find((t) => t.key === a.tipo)?.label.toLowerCase()} en ${a.paredNombre}${a.desde ? ` a ${fm(a.desde)} m del inicio` : ""}`).join("; ")}.</p>
+              )}
+              {Object.values(fromLev.guardara).some(Boolean) && (
+                <p className="text-xs text-white/70">Va a guardar: {[["largas", "prendas largas"], ["cortas", "prendas cortas"], ["zapatos", "pares de zapatos"], ["dobladas", "prendas dobladas"], ["cajones", "cajones"], ["maletas", "maletas"]].filter(([k]) => (fromLev.guardara as any)[k]).map(([k, l]) => `${(fromLev.guardara as any)[k]} ${l}`).join(", ")}.</p>
+              )}
+              {fromLev.accesorios.filter((a) => a !== "led").length > 0 && (
+                <p className="text-xs text-white/70">Accesorios que pidió (herrajes, se cobran aparte en «Herrajes»): {fromLev.accesorios.filter((a) => a !== "led").map((a) => ACCESORIOS_LEVANTAMIENTO.find((x) => x.key === a)?.label).join(", ")}.</p>
+              )}
+              {fromLev.nota && <p className="text-xs text-white/70">Nota: {fromLev.nota}</p>}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button type="button" size="sm" variant="outline" onClick={() => {
+                  const r = sugerirDistribucion(modulePlan && modulePlan.enabled !== false ? modulePlan : planClosetDeLevantamiento(fromLev), fromLev.guardara);
+                  setModulePlan(r.plan);
+                  setSugerencia({ resumen: r.resumen, sinCupo: r.sinCupo });
+                  toast.success(r.resumen.length ? "Distribución sugerida: revísela y ajústela" : "Plano armado con las medidas del medidor (no anotó qué va a guardar)");
+                }}>Sugerir distribución</Button>
+                <span className="text-xs text-white/50">Es una propuesta con cifras aproximadas; cada closet se ajusta a mano.</span>
+              </div>
+              {sugerencia && (
+                <div className="text-xs space-y-1">
+                  {sugerencia.resumen.map((t) => <p key={t} className="text-white/70">• {t}</p>)}
+                  {sugerencia.sinCupo.length > 0 && <p className="text-amber-300">No cupo en las paredes: {sugerencia.sinCupo.join(", ")}. Agrande el espacio o quite algo.</p>}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Distribución por módulos (opcional) */}
           <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan} />

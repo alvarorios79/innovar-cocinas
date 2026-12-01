@@ -7,6 +7,7 @@ import { useSearch } from "wouter";
 import { Pizarra, type PizarraRef, type PizarraStatus } from "@/components/Pizarra";
 import { trpc } from "@/lib/trpc";
 import { COCINA_ELECTRO, CLOSET_ACCESORIOS } from "@/lib/visitChecklist";
+import { ClosetLevantamientoForm } from "@/components/ClosetLevantamientoForm";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -684,6 +685,12 @@ export default function Medidor() {
   const updateUnidad = (wt: WorkType, idx: number, dim: string, val: string) => {
     const units = [...getUnidades(wt)];
     units[idx] = { ...units[idx], [dim]: dim === 'descripcion' ? val : (val ? parseFloat(val) : undefined) };
+    setLocalMeasurements((prev: any) => ({ ...prev, [`_${wt}_unidades`]: units }));
+  };
+
+  const patchUnidad = (wt: WorkType, idx: number, cambios: Record<string, any>) => {
+    const units = [...getUnidades(wt)];
+    units[idx] = { ...units[idx], ...cambios };
     setLocalMeasurements((prev: any) => ({ ...prev, [`_${wt}_unidades`]: units }));
   };
 
@@ -1755,6 +1762,9 @@ export default function Medidor() {
                                     </button>
                                   )}
                                 </div>
+                                {wt === "closet" ? (
+                                  <ClosetLevantamientoForm unit={unit as any} onPatch={(cambios) => patchUnidad(wt, uIdx, cambios as any)} />
+                                ) : (
                                 <div className="grid grid-cols-3 gap-2">
                                   {[{ dim: "ancho", label: "Ancho" }, { dim: "alto", label: "Alto" }, { dim: "profundo", label: "Profundo" }].map(({ dim, label }) => (
                                     <div key={dim}>
@@ -1763,6 +1773,7 @@ export default function Medidor() {
                                     </div>
                                   ))}
                                 </div>
+                                )}
                                 <div>
                                   <label className="block text-xs font-semibold text-primary mb-1">
                                     {wt === "otro" ? "¿Qué tipo de mueble? *" : "Descripción (opcional)"}

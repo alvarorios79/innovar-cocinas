@@ -320,7 +320,10 @@ export default function AppointmentsCalendar() {
       setNewMedidorId(null);
     },
     onError: (error) => {
-      toast.error(error.message || "Error al crear la cita");
+      // Aunque falle la respuesta, la cita pudo quedar guardada: refrescar la lista
+      refetch();
+      const ocupado = /ocupado|no est[aá] disponible|d[ií]a no permitido/i.test(error.message || "");
+      toast.error((error.message || "Error al crear la cita") + (ocupado ? "" : " — revisa el calendario antes de reintentar: puede haber quedado guardada."));
     },
   });
 

@@ -62,14 +62,24 @@ export const appointmentsRouter = router({
 
         // Insertar los tipos de trabajo en la tabla appointmentWorkTypes
         for (const workType of input.workTypes) {
-          await db.createAppointmentWorkType({
-            appointmentId,
-            workType,
-          });
+          try {
+            await db.createAppointmentWorkType({
+              appointmentId,
+              workType,
+            });
+          } catch (wtError) {
+            console.error("[Cita] No se pudo guardar el tipo de trabajo", workType, wtError);
+          }
         }
 
-        // Obtener datos del cliente para notificación
-        const client = await db.getClientById(input.clientId);
+        // Desde aquí la cita YA está guardada: nada de lo que sigue puede devolver error
+        // al usuario (si no, cree que falló, reintenta y quedan citas repetidas o confusas).
+        let client: Awaited<ReturnType<typeof db.getClientById>> | undefined;
+        try {
+          client = await db.getClientById(input.clientId);
+        } catch (clientError) {
+          console.error("[Cita] No se pudo leer el cliente tras guardar la cita:", clientError);
+        }
         if (client) {
           const workTypesText = input.workTypes.map(wt => {
             const labels: Record<string, string> = {
@@ -158,17 +168,22 @@ export const appointmentsRouter = router({
 
           // Link para notificar AL CLIENTE (se abre manualmente desde el toast)
           const citaPublicUrl = `${process.env.APP_URL || 'https://innovar-cocinas.onrender.com'}/cita?token=${appointmentToken}`;
-          const whatsappClientLink = whatsapp.generateClientConfirmationLink({
-            clientPhone: client.whatsappPhone,
-            clientName: client.name,
-            scheduledDate: scheduledDate ? new Date(scheduledDate as any) : undefined,
-            workTypes: input.workTypes,
-            notes: input.notes ? sanitizeText(input.notes) : undefined,
-            citaLink: citaPublicUrl,
-          });
+          let whatsappClientLink: string | undefined;
+          try {
+            whatsappClientLink = whatsapp.generateClientConfirmationLink({
+              clientPhone: client.whatsappPhone,
+              clientName: client.name,
+              scheduledDate: scheduledDate ? new Date(scheduledDate as any) : undefined,
+              workTypes: input.workTypes,
+              notes: input.notes ? sanitizeText(input.notes) : undefined,
+              citaLink: citaPublicUrl,
+            });
+          } catch (linkError) {
+            console.error("[Cita] No se pudo armar el enlace de WhatsApp:", linkError);
+          }
 
           // Notificación en campanilla para el cliente (si tiene userId)
-          const updatedClient = await db.getClientById(client.id);
+          const updatedClient = await db.getClientById(client.id).catch(() => undefined);
           if (updatedClient?.userId && scheduledDate) {
             try {
               const _scheduledDateObj = new Date(scheduledDate as any);

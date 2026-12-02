@@ -11,8 +11,11 @@
  */
 import type { Express, Request, Response } from "express";
 import { createHmac, timingSafeEqual } from "crypto";
+import { and, eq, isNull, notInArray, or } from "drizzle-orm";
 import { getDb } from "./db";
 import { loadPortfolio } from "./portfolio-data";
+import { projectPhotos } from "../drizzle/schema";
+import { PORTFOLIO_SUBCATEGORIES, isImageUrl } from "@shared/portfolio";
 
 const MAX_AGE_MS = 5 * 60 * 1000;
 
@@ -42,6 +45,14 @@ export function registerPortfolioExportRoutes(app: Express) {
       const [p] = await loadPortfolio(db, { projectIds: [projectId], includeEmpty: true, includeHidden: true });
       if (!p) return res.status(404).json({ ok: false, codigo: "no_encontrado" });
       const lista = (list: any[]) => list.map((m) => ({ id: m.id, source: m.source, url: m.url, createdAt: m.createdAt }));
+      // Fotos del taller (corte, enchape, armado…): no entran al Portafolio, pero sirven para mostrar la fabricación en las presentaciones.
+      const otras = await db!
+        .select({ id: projectPhotos.id, url: projectPhotos.photoUrl, stage: projectPhotos.stage, subcategory: projectPhotos.subcategory, createdAt: projectPhotos.createdAt })
+        .from(projectPhotos)
+        .where(and(eq(projectPhotos.projectId, projectId), or(isNull(projectPhotos.subcategory), notInArray(projectPhotos.subcategory, PORTFOLIO_SUBCATEGORIES))));
+      const taller = (otras as any[])
+        .filter((f) => f.url && isImageUrl(f.url))
+        .map((f) => ({ id: f.id, url: f.url, etapa: f.stage, carpeta: f.subcategory, createdAt: f.createdAt }));
       res.set("Cache-Control", "no-store");
       return res.json({
         ok: true,
@@ -50,6 +61,7 @@ export function registerPortfolioExportRoutes(app: Express) {
           antes: lista(p.media.antes), diseno: lista(p.media.diseno),
           instalacion: lista(p.media.instalacion), despues: lista(p.media.despues),
         },
+        taller,
         videos: (p.videos || []).map((v) => ({ id: v.id, url: v.url, archivo: v.fileName, bytes: v.sizeBytes })),
       });
     } catch (err) {

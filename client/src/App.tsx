@@ -1,5 +1,5 @@
 import { Toaster, toast } from "sonner";
-import CitaPublica from "@/pages/CitaPublica";
+const CitaPublica = cargarPagina(() => import("@/pages/CitaPublica"));
 import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
@@ -10,42 +10,58 @@ import { useAuth } from "./_core/hooks/useAuth";
 
 import { MobileBottomNavigation } from "./components/navigation/MobileBottomNavigation";
 import { OfflineIndicator } from "./components/OfflineIndicator";
-import Home from "./pages/Home";
-import Admin from "./pages/Admin";
-import Projects from "./pages/Projects";
+const Home = cargarPagina(() => import("./pages/Home"));
+const Admin = cargarPagina(() => import("./pages/Admin"));
+const Projects = cargarPagina(() => import("./pages/Projects"));
 import DashboardLayout from "./components/DashboardLayout";
-import Tasks from "./pages/Tasks";
-import InstallationCalendar from "./pages/InstallationCalendar";
-import Quotations from "./pages/Quotations";
-import Login from "./pages/Login";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import ProjectDetail from "./pages/ProjectDetail";
-import Comercial from "./pages/Comercial";
-import PublicGallery from "./pages/PublicGallery";
-import PublicQuotation from "./pages/PublicQuotation";
-import PricingConfig from "./pages/PricingConfig";
-import Accounting from "./pages/Accounting";
-import AppointmentsCalendar from "./pages/AppointmentsCalendar";
-import { CEODashboard } from "./pages/CEODashboard";
+const Tasks = cargarPagina(() => import("./pages/Tasks"));
+const InstallationCalendar = cargarPagina(() => import("./pages/InstallationCalendar"));
+const Quotations = cargarPagina(() => import("./pages/Quotations"));
+const Login = cargarPagina(() => import("./pages/Login"));
+const ForgotPassword = cargarPagina(() => import("./pages/ForgotPassword"));
+const ResetPassword = cargarPagina(() => import("./pages/ResetPassword"));
+const ProjectDetail = cargarPagina(() => import("./pages/ProjectDetail"));
+const Comercial = cargarPagina(() => import("./pages/Comercial"));
+const PublicGallery = cargarPagina(() => import("./pages/PublicGallery"));
+const PublicQuotation = cargarPagina(() => import("./pages/PublicQuotation"));
+const PricingConfig = cargarPagina(() => import("./pages/PricingConfig"));
+const Accounting = cargarPagina(() => import("./pages/Accounting"));
+const AppointmentsCalendar = cargarPagina(() => import("./pages/AppointmentsCalendar"));
+const CEODashboard = cargarPagina(() => import("./pages/CEODashboard").then((m) => ({ default: m.CEODashboard })));
 import { Redirect } from "wouter";
 // ── Nuevos módulos (Fase 1 — placeholders) ───────────────────────────────────
-import Clients from "./pages/Clients";
-import Design from "./pages/Design";
-import Production from "./pages/Production";
-import Postventa from "./pages/Postventa";
-import Portafolio from "./pages/Portafolio";
-import PortafolioProyecto from "./pages/PortafolioProyecto";
-import Redes from "./pages/Redes";
-import Contador from "./pages/Contador";
-import Medidor from "./pages/Medidor";
-import PideTuVisita from "./pages/PideTuVisita";
+const Clients = cargarPagina(() => import("./pages/Clients"));
+const Design = cargarPagina(() => import("./pages/Design"));
+const Production = cargarPagina(() => import("./pages/Production"));
+const Postventa = cargarPagina(() => import("./pages/Postventa"));
+const Portafolio = cargarPagina(() => import("./pages/Portafolio"));
+const PortafolioProyecto = cargarPagina(() => import("./pages/PortafolioProyecto"));
+const Redes = cargarPagina(() => import("./pages/Redes"));
+const Contador = cargarPagina(() => import("./pages/Contador"));
+const Medidor = cargarPagina(() => import("./pages/Medidor"));
+const PideTuVisita = cargarPagina(() => import("./pages/PideTuVisita"));
 import { ConfirmHost } from "@/lib/confirm";
-import Interesados from "./pages/Interesados";
-import ConocimientoElena from "./pages/ConocimientoElena";
-import Texturas from "./pages/Texturas";
-import VisitasTecnicas from "./pages/VisitasTecnicas";
+const Interesados = cargarPagina(() => import("./pages/Interesados"));
+const ConocimientoElena = cargarPagina(() => import("./pages/ConocimientoElena"));
+const Texturas = cargarPagina(() => import("./pages/Texturas"));
+const VisitasTecnicas = cargarPagina(() => import("./pages/VisitasTecnicas"));
 
+
+// Cada pantalla se descarga SOLO cuando se entra a ella (antes todo el CRM, ~3–5 MB, se bajaba de una vez: lento en celular y para el cliente que abre su enlace).
+// Si una pestaña vieja pide un archivo que ya no existe (después de un deploy), se recarga una sola vez para tomar la versión nueva.
+function cargarPagina<T extends React.ComponentType<any>>(importar: () => Promise<{ default: T }>) {
+  return React.lazy(() => importar().catch((err) => {
+    try {
+      const ultimo = Number(sessionStorage.getItem("recarga-por-version") || 0);
+      if (Date.now() - ultimo > 15000) { sessionStorage.setItem("recarga-por-version", String(Date.now())); window.location.reload(); return new Promise<{ default: T }>(() => {}); }
+    } catch { /* sin sessionStorage */ }
+    throw err;
+  }));
+}
+
+const Cargando = () => (
+  <div className="min-h-[40vh] flex items-center justify-center text-sm text-muted-foreground">Cargando…</div>
+);
 
 function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -68,6 +84,7 @@ function LayoutWrapper({ children }: { children: React.ReactNode }) {
 function Router() {
   return (
     <LayoutWrapper>
+      <React.Suspense fallback={<Cargando />}>
       <Switch>
         <Route path={"/"} component={Home} />
         <Route path={"/admin"}><Admin /></Route>
@@ -109,6 +126,7 @@ function Router() {
         <Route path={"/404"} component={NotFound} />
         <Route component={NotFound} />
       </Switch>
+      </React.Suspense>
     </LayoutWrapper>
   );
 }

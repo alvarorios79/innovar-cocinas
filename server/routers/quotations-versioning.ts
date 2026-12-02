@@ -40,7 +40,8 @@ export const quotationsVersioningRouter = router({
         const newQuotation = await getQuotationById(newQuotationId);
 
         // FASE 2: Generar PDF automáticamente para la nueva versión
-        if (newQuotation) {
+        // En segundo plano: la versión nueva aparece al instante y la copia del PDF se guarda unos segundos después
+        if (newQuotation) void (async () => {
           try {
             console.log(`[VERSIONING] Generando PDF para nueva versión: ${newQuotationId}`);
             
@@ -72,7 +73,7 @@ export const quotationsVersioningRouter = router({
             console.error(`[VERSIONING] Error generando PDF para nueva versión:`, pdfError?.message);
             // No lanzar error, solo registrar. La versión se crea aunque falle el PDF
           }
-        }
+        })();
 
         // Actualizar el proyecto para que apunte a la nueva versión
         // Buscar proyecto vinculado a CUALQUIER versión de esta cotización

@@ -513,12 +513,18 @@ async function renderQuotationPDF(data: QuotationData, outputPath: string, D = 0
  */
 export async function generateQuotationPDF(data: QuotationData, outputPath: string): Promise<void> {
   const base = await renderQuotationPDF(data, outputPath, 0);
-  for (const d of [2, 1.5, 1, 0.5]) {
-    const tmp = `${outputPath}.d${d}.tmp`;
+  // Las hojas nunca bajan al agrandar la letra: se busca el aumento más grande que no agrega hojas con una búsqueda binaria
+  // (antes se probaban hasta 4 tamaños uno por uno; ahora bastan 2 o 3 pasadas de dibujo).
+  const pasos = [0.5, 1, 1.5, 2];
+  let lo = -1, hi = pasos.length;   // lo = último que cabe, hi = primero que no
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    const tmp = `${outputPath}.d${pasos[mid]}.tmp`;
     try {
-      const n = await renderQuotationPDF(data, tmp, d);
-      if (n <= base) { renameSync(tmp, outputPath); return; }
-    } catch (e) { console.error("[pdf] prueba de letra +" + d + ":", e); }
+      const n = await renderQuotationPDF(data, tmp, pasos[mid]);
+      if (n <= base) { lo = mid; try { renameSync(tmp, outputPath); } catch (e) { console.error("[pdf] renombrar:", e); } continue; }
+    } catch (e) { console.error("[pdf] prueba de letra +" + pasos[mid] + ":", e); }
+    hi = mid;
     try { if (existsSync(tmp)) unlinkSync(tmp); } catch { /* temporal */ }
   }
 }

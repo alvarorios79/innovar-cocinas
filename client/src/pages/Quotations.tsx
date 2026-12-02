@@ -1141,6 +1141,7 @@ export default function Quotations() {
               incluyeLateralesIsla: item.kitchenConfig.island?.incluyeLateralesIsla ?? item.kitchenConfig.island?.hasLaterals ?? false,
               incluyeRegrueso: item.kitchenConfig.island?.incluyeRegrueso ?? item.kitchenConfig.island?.hasLaterals ?? false,
               incluyeSalpicaderoAlto: item.kitchenConfig.island?.incluyeSalpicaderoAlto ?? false,
+              incluyeSalpicaderoBajo: (item.kitchenConfig.island as any)?.incluyeSalpicaderoBajo ?? false,
               incluyeLavaplatos: item.kitchenConfig.island?.incluyeLavaplatos ?? false,
               incluyeLedIsla: item.kitchenConfig.island?.incluyeLedIsla ?? false,
               ledMLIsla: item.kitchenConfig.island?.ledMLIsla ?? 0,
@@ -1152,6 +1153,7 @@ export default function Quotations() {
               countertopType: item.kitchenConfig.bar?.countertopType ?? "",
               hasLateral: item.kitchenConfig.bar?.hasLateral ?? false,
               barraAlturaLateral: item.kitchenConfig.bar?.barraAlturaLateral ?? 90,
+              incluyeSalpicaderoBajo: (item.kitchenConfig.bar as any)?.incluyeSalpicaderoBajo ?? false,
               incluyePedestal: item.kitchenConfig.bar?.incluyePedestal ?? false,
               cantPedestales: (item.kitchenConfig.bar as any)?.cantPedestales ?? 1,
               reglaV2: (item.kitchenConfig.bar as any)?.reglaV2,
@@ -3922,7 +3924,14 @@ export default function Quotations() {
                                       checked={item.kitchenConfig?.island.incluyeSalpicaderoAlto ?? false}
                                       onChange={(e) => updateKitchenConfig(index, "island.incluyeSalpicaderoAlto", e.target.checked)}
                                       className="h-4 w-4" />
-                                    <Label htmlFor={`islandSalpicadero-${index}`} className="text-sm font-normal cursor-pointer">Salpicadero alto</Label>
+                                    <Label htmlFor={`islandSalpicadero-${index}`} className="text-sm font-normal cursor-pointer">Salpicadero alto de 60 cm (se cobra aparte)</Label>
+                                  </div>
+                                  <div className="flex items-center space-x-2">
+                                    <input type="checkbox" id={`islandSalpicaderoBajo-${index}`}
+                                      checked={(item.kitchenConfig?.island as any)?.incluyeSalpicaderoBajo ?? false}
+                                      onChange={(e) => updateKitchenConfig(index, "island.incluyeSalpicaderoBajo", e.target.checked)}
+                                      className="h-4 w-4" />
+                                    <Label htmlFor={`islandSalpicaderoBajo-${index}`} className="text-sm font-normal cursor-pointer">Salpicadero bajo de 10 cm (incluido; solo si va pegada a un muro)</Label>
                                   </div>
                                   {/* Lavaplatos isla */}
                                   <LavaplatosSelector
@@ -3953,8 +3962,7 @@ export default function Quotations() {
                                     <Label className="text-xs text-white/60 block mb-1">Módulos (solo descriptivos)</Label>
                                     <div className="grid grid-cols-3 gap-1">
                                       {([
-                                        ['esquineroSuperior', 'Esq. sup.'],
-                                        ['moduloExtractor', 'Extractor'],
+                                        ['moduloAlmacInf', 'Almacenamiento'],   // la isla no lleva esquinero superior ni extractor
                                         ['moduloMicroondas', 'Microondas'],
                                         ['especiero', 'Especiero'],
                                         ['botellero', 'Botellero'],
@@ -4059,6 +4067,13 @@ export default function Quotations() {
                                         </p>
                                       </div>
                                     )}
+                                  </div>
+                                  <div className="flex items-center space-x-2">
+                                    <input type="checkbox" id={`barSalpicaderoBajo-${index}`}
+                                      checked={(item.kitchenConfig?.bar as any)?.incluyeSalpicaderoBajo ?? false}
+                                      onChange={(e) => updateKitchenConfig(index, "bar.incluyeSalpicaderoBajo", e.target.checked)}
+                                      className="h-4 w-4" />
+                                    <Label htmlFor={`barSalpicaderoBajo-${index}`} className="text-sm font-normal cursor-pointer">Salpicadero bajo de 10 cm (incluido; solo si va pegada a un muro)</Label>
                                   </div>
                                   {/* Pedestal: una pata metálica que sostiene la barra; con pedestal solo lleva el mesón superior (sin lateral) */}
                                   <div className="space-y-1">

@@ -63,6 +63,43 @@ describe("Plano de módulos → descripción de la cocina", () => {
   });
 });
 
+describe("Descripción de la isla", () => {
+  const cfg = (extra: any = {}): any => ({ shape: "premium", layout: "L", totalMeters: 6.4, mlPriceCode: "COCINA_ML_PREMIUM", specialModules: {}, countertop: {}, bar: { enabled: false, meters: 0 }, paintedDoors: { enabled: false }, ledLighting: 0,
+    island: { enabled: true, meters: 2, countertopType: "granito", modulosDescriptivos: { moduloAlmacInf: true, basurero: true, especiero: true, esquineroSuperior: true, moduloExtractor: true }, ...extra } });
+  it("la isla no menciona salpicadero de 10 cm (solo el regrueso en el visto)", () => {
+    const t = buildKitchenQuoteDescription(cfg(), "");
+    expect(t).toContain("Mesón de isla en");
+    expect(t).toContain("Regrueso en el visto");
+    expect(t).not.toMatch(/salpicadero/i);
+  });
+  it("el mesón de la cocina normal (lineal, L, U) SIGUE diciendo salpicadero de 10 cm; solo la isla cambia", () => {
+    const t = buildKitchenQuoteDescription({ ...cfg(), countertop: { type: "granito" }, totalMeters: 4 }, "");
+    expect(t).toMatch(/Mesón en granito/i);
+    expect(t).toContain("Incluye salpicadero de 10 cm y regrueso en el visto");       // mesón principal: igual que antes
+    const lineaIsla = t.split("\n").find((l) => l.includes("Mesón de isla"))!;
+    const despues = t.split("\n").slice(t.split("\n").indexOf(lineaIsla) + 1, t.split("\n").indexOf(lineaIsla) + 2)[0];
+    expect(despues).toContain("Regrueso en el visto");
+    expect(despues).not.toMatch(/salpicadero/i);                                         // isla: sin salpicadero
+  });
+  it("isla pegada a un muro: con la casilla «Salpicadero bajo de 10 cm» lo dice (incluido); con «Salpicadero alto» dice 60 cm (se cobra aparte)", () => {
+    expect(buildKitchenQuoteDescription(cfg({ incluyeSalpicaderoBajo: true }), "")).toContain("Incluye salpicadero de 10 cm y regrueso en el visto");
+    const alto = buildKitchenQuoteDescription(cfg({ incluyeSalpicaderoAlto: true }), "");
+    expect(alto).toContain("Salpicadero alto de 60 cm y regrueso en el visto");
+  });
+  it("la barra solo menciona el salpicadero de 10 cm si se marca la casilla", () => {
+    const barra = (extra: any = {}) => ({ ...cfg(), island: { enabled: false, meters: 0 }, bar: { enabled: true, meters: 1.5, countertopType: "granito", ...extra } });
+    const sin = buildKitchenQuoteDescription(barra(), "");
+    expect(sin).toContain("Mesón de barra");
+    expect(sin).not.toMatch(/salpicadero/i);
+    expect(buildKitchenQuoteDescription(barra({ incluyeSalpicaderoBajo: true }), "")).toContain("Incluye salpicadero de 10 cm y regrueso en el visto");
+  });
+  it("lista almacenamiento, basurero y especiero, y nunca esquinero superior ni extractor", () => {
+    const t = buildKitchenQuoteDescription(cfg(), "");
+    expect(t).toContain("Incluye: Almacenamiento, Especiero, Basurero");
+    expect(t).not.toMatch(/esquinero superior|extractor/i);
+  });
+});
+
 describe("Módulo de lavaplatos ampliable", () => {
   it("el lavaplatos (0,70 m normal) se puede ampliar y sigue llevando 2 puertas y 1 gola", () => {
     const cfg = cocinaConPlano(3.6, 2.4, ["moduloLavaplatos", "cajoneroDoble"], []);

@@ -46,7 +46,8 @@ export interface KitchenConfig {
     cantLateralesIsla?: number;     // 0, 1 o 2 laterales de 0,90 ml
     lavaplatosTipo?: "ninguno" | "sencillo" | "doble" | "otro";
     incluyeRegrueso?: boolean;
-    incluyeSalpicaderoAlto?: boolean;
+    incluyeSalpicaderoAlto?: boolean;   // salpicadero alto de 60 cm: se cobra aparte
+    incluyeSalpicaderoBajo?: boolean;   // salpicadero bajo de 10 cm: incluido (solo si la isla va pegada a un muro); no suma al precio
     incluyeLavaplatos?: boolean;
     lavaprecio?: number;
     incluyeLedIsla?: boolean;
@@ -65,6 +66,7 @@ export interface KitchenConfig {
     countertopType: string;
     hasLateral: boolean;
     barraAlturaLateral?: number;
+    incluyeSalpicaderoBajo?: boolean;   // salpicadero bajo de 10 cm: incluido (solo si la barra va pegada a un muro); no suma al precio
     incluyePedestal?: boolean;   // pata metálica (por unidad)
     cantPedestales?: number;
     incluyeHerraje?: boolean;    // armazón de hierro (viene marcado)

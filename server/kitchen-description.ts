@@ -236,13 +236,16 @@ export function buildKitchenQuoteDescription(rawConfig: any, manualDescription?:
     section("ISLA:");
     push(`• Isla con muebles en madera: ${ml(isl.meters)}`);
     const mods: string[] = [];
-    const IM: Array<[string, string]> = [["especiero", "Especiero"], ["botellero", "Botellero"], ["cajoneroTriple", "Cajonero triple"], ["cajoneroDoble", "Cajonero doble"], ["basurero", "Basurero"]];
+    const IM: Array<[string, string]> = [["moduloAlmacInf", "Almacenamiento"], ["especiero", "Especiero"], ["botellero", "Botellero"], ["cajoneroTriple", "Cajonero triple"], ["cajoneroDoble", "Cajonero doble"], ["basurero", "Basurero"]];
     for (const [k, label] of IM) if (isl.modulosDescriptivos && isl.modulosDescriptivos[k]) mods.push(label);
     if (mods.length) push(`  - Incluye: ${mods.join(", ")}`);
     if (isl.countertopType) {
       const d = depthText(isl.depthSurcharge);
       push(`• Mesón de isla en ${stoneName(isl.countertopType, isl.esImportado)}${d ? ` (${d})` : ""}`);
-      push(isl.incluyeSalpicaderoAlto ? "  - Salpicadero alto y regrueso en el visto" : "  - Incluye salpicadero de 10 cm y regrueso en el visto");
+      // La isla no lleva salpicadero. Si va pegada a un muro: salpicadero bajo de 10 cm (incluido) o salpicadero alto de 60 cm (se cobra aparte)
+      push(isl.incluyeSalpicaderoAlto ? "  - Salpicadero alto de 60 cm y regrueso en el visto"
+        : isl.incluyeSalpicaderoBajo ? "  - Incluye salpicadero de 10 cm y regrueso en el visto"
+        : "  - Regrueso en el visto");
       const latTxt = textoLateralesIsla(cantLateralesIsla(isl));
       if (latTxt) push(`  - ${latTxt}`);
       if (isl.incluyeRegrueso ?? isl.hasLaterals) push("  - Regrueso adicional");
@@ -258,7 +261,7 @@ export function buildKitchenQuoteDescription(rawConfig: any, manualDescription?:
     push(`• Barra con muebles en madera: ${ml(bar.meters)}`);
     if (bar.countertopType) {
       push(`• Mesón de barra en ${stoneName(bar.countertopType, bar.esImportado)}`);
-      push("  - Incluye salpicadero de 10 cm y regrueso en el visto");
+      push(bar.incluyeSalpicaderoBajo ? "  - Incluye salpicadero de 10 cm y regrueso en el visto" : "  - Regrueso en el visto");   // el salpicadero de 10 cm solo si va pegada a un muro
       textoPiedraBarra(bar).forEach((t) => push(`  - ${t}`));
     }
     if (bar.incluyeHerraje) push(`• Herraje de hierro para barra de ${ml(bar.meters)} (armazón anclado a pared y suelo)`);

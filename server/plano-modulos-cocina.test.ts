@@ -63,6 +63,20 @@ describe("Plano de módulos → descripción de la cocina", () => {
   });
 });
 
+describe("Módulo de lavaplatos ampliable", () => {
+  it("el lavaplatos (0,70 m normal) se puede ampliar y sigue llevando 2 puertas y 1 gola", () => {
+    const cfg = cocinaConPlano(3.6, 2.4, ["moduloLavaplatos", "cajoneroDoble"], []);
+    const m = cfg.modulePlan.tramos[0].lower.find((x: any) => x.key === "moduloLavaplatos");
+    expect(m.width).toBe(0.7);
+    const antes = computePlan(cfg.modulePlan, cfg);
+    setModuleWidth(cfg.modulePlan, 0, "lower", m.id, 1.0, cfg);
+    expect(cfg.modulePlan.tramos[0].lower.find((x: any) => x.key === "moduloLavaplatos").width).toBe(1);
+    const despues = computePlan(cfg.modulePlan, cfg);
+    expect(despues.pieces).toEqual(antes.pieces);                 // misma pintura: 2 puertas y 1 gola
+    expect(despues.modules.find((x: any) => x.label.toLowerCase().includes("lavaplatos"))?.widths).toEqual([1]);
+  });
+});
+
 describe("Ventanas del levantamiento → plano de módulos", () => {
   const ab = [
     { id: "1", tipo: "ventana", pared: 0, desde: 50, ancho: 120, alto: 120, antepecho: 100 },     // arriba = 2,20 m → estorba a los superiores

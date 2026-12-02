@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { setModuleLock, setTallLock, tallLock, placeTall, removeModuleFromPlan, normalizePlan, addModuleToPlan, setModuleWidth, moveModuleToTramo, primerHueco, esquinasDeLayout, girarEsquinero, tidyPlan, dropModule, moverValidando, setModuleWidth, setDefaultWidth, espaciosLibres, ampliarMueble, pegarMueble, rebuildAutoUpper, computePlan, ventanasDeLevantamiento, rowItems } from "../shared/kitchenModulePlan";
+import { lateralCount, defaultLaterales, kitchenModulesFromPlan, setModuleLock, setTallLock, tallLock, placeTall, removeModuleFromPlan, normalizePlan, addModuleToPlan, setModuleWidth, moveModuleToTramo, primerHueco, esquinasDeLayout, girarEsquinero, tidyPlan, dropModule, moverValidando, setModuleWidth, setDefaultWidth, espaciosLibres, ampliarMueble, pegarMueble, rebuildAutoUpper, computePlan, ventanasDeLevantamiento, rowItems } from "../shared/kitchenModulePlan";
 import { buildKitchenQuoteDescription } from "./kitchen-description";
 
 // ¿El plano de módulos describe de verdad la cocina? Se arma una cocina paralela de 2 paredes (3,0 m y 2,4 m),
@@ -60,6 +60,34 @@ describe("Plano de módulos → descripción de la cocina", () => {
     const res = computePlan(plan, cfg);
     expect(res.modules.some((m) => m.key === "cajoneroDoble")).toBe(true);
     expect(res.warnings.filter((w) => /Isla/.test(w))).toEqual([]);  // caben en la isla
+  });
+});
+
+describe("Laterales del nicho de nevera (0, 1 o 2)", () => {
+  const cfg: any = { shape: "premium", layout: "L", totalMeters: 6.4, mlPriceCode: "COCINA_ML_PREMIUM", specialModules: { nichoNevera: true }, countertop: {}, island: { enabled: false, meters: 0 }, bar: { enabled: false, meters: 0 }, paintedDoors: { enabled: true }, ledLighting: 0 };
+  const plan = (laterales?: number): any => {
+    const p: any = normalizePlan({ enabled: true, tramos: [{ name: "Pared A", length: 3.6, upper: [], lower: [] }], extras: {}, specialTramo: { nichoNevera: 0 }, ...(laterales !== undefined ? { specialLaterales: { nichoNevera: laterales } } : {}) }, cfg);
+    return { ...cfg, modulePlan: p };
+  };
+  const lat = (c: any) => computePlan(c.modulePlan, c).pieces.lat || 0;
+  it("planos anteriores (sin la cantidad) siguen contando 1 lateral, como antes; los nichos nuevos nacen con 2", () => {
+    expect(lat(plan())).toBe(1);
+    expect(lateralCount(plan().modulePlan, "nichoNevera")).toBe(1);
+    expect(defaultLaterales("nichoNevera")).toBe(2);
+    expect(defaultLaterales("nichoNevecon")).toBe(2);
+    expect(defaultLaterales("alacenaEntrepanos")).toBe(0);
+  });
+  it("2 laterales (libre por los dos lados), 1 (junto a un muro) o ninguno (entre muros): las piezas a pintar siguen la cantidad", () => {
+    expect(lat(plan(2))).toBe(2);
+    expect(lat(plan(1))).toBe(1);
+    expect(lat(plan(0))).toBe(0);
+    expect(kitchenModulesFromPlan(plan(2).modulePlan, plan(2)).lateralNichoNevera).toBe(2);
+    expect(kitchenModulesFromPlan(plan(0).modulePlan, plan(0)).lateralNichoNevera).toBeUndefined();
+  });
+  it("la descripción para el cliente dice cuántos laterales lleva el nicho y por qué", () => {
+    expect(buildKitchenQuoteDescription(plan(2), "")).toContain("nicho para nevera (75 cm) con 2 laterales (uno a cada lado)");
+    expect(buildKitchenQuoteDescription(plan(1), "")).toContain("nicho para nevera (75 cm) con 1 lateral (el otro costado queda contra la pared)");
+    expect(buildKitchenQuoteDescription(plan(0), "")).toContain("nicho para nevera (75 cm) sin laterales (queda entre muros)");
   });
 });
 

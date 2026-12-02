@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { textoLavaplatos, cantLateralesIsla, textoLateralesIsla, textoPiedraBarra, precioHerrajeBarra } from "@shared/mesonPrecios";
-import { computePlan, descriptiveFromPlan, kitchenModulesFromPlan, EXTRA_PAINT } from "@shared/kitchenModulePlan";
+import { computePlan, descriptiveFromPlan, kitchenModulesFromPlan, normalizePlan, lateralCount, EXTRA_PAINT } from "@shared/kitchenModulePlan";
 
 const toQty = (v: any): number => (typeof v === "boolean" ? (v ? 1 : 0) : Number(v) || 0);
 const ml = (n: any) => `${(Number(n) || 0).toFixed(2)} ml`;
@@ -186,8 +186,15 @@ export function buildKitchenQuoteDescription(rawConfig: any, manualDescription?:
       ["moduloMicroondas", "módulo para microondas"], ["moduloExtractorMicroondas", "módulo para extractor y microondas"], ["moduloPlatero", "platero (2 puertas)"], ["moduloRepisa", "espacio de repisas"],
     ]);
     const altos: string[] = [];
-    if (sm.nichoNevecon) altos.push("nicho para nevecón (100 cm)");
-    if (sm.nichoNevera) altos.push("nicho para nevera (75 cm)");
+    // Si hay plano de módulos, se aclara cuántos laterales lleva cada nicho (uno a cada lado, o solo uno porque el otro costado va contra una pared) para que no haya confusión
+    const planNicho = config.modulePlan?.enabled ? normalizePlan(config.modulePlan, config) : null;
+    const lateralesTexto = (key: string): string => {
+      if (!planNicho) return "";
+      const n = lateralCount(planNicho, key);
+      return n >= 2 ? " con 2 laterales (uno a cada lado)" : n === 1 ? " con 1 lateral (el otro costado queda contra la pared)" : " sin laterales (queda entre muros)";
+    };
+    if (sm.nichoNevecon) altos.push(`nicho para nevecón (100 cm)${lateralesTexto("nichoNevecon")}`);
+    if (sm.nichoNevera) altos.push(`nicho para nevera (75 cm)${lateralesTexto("nichoNevera")}`);
     if (sm.alacenaEntrepanos) altos.push("alacena con entrepaños (50 cm)");
     if (sm.alacenaHerraje) altos.push("alacena para herraje (50 cm)");
     if (sm.torreHornos) altos.push("torre de hornos (70 cm)");

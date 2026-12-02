@@ -117,6 +117,7 @@ export interface ModulePlan {
   tramos: PlanTramo[];
   specialTramo?: Record<string, number>;
   specialLateral?: Record<string, boolean>;
+  specialLaterales?: Record<string, number>;   // cuántos laterales (0, 1 o 2) lleva cada módulo alto: un nicho entre dos muros no lleva, junto a un muro lleva 1, libre por los dos lados lleva 2
   alacenaEntrepanosWidth?: number;
   specialWidths?: Record<string, number>;   // medida propia de un módulo de piso a techo (candado abierto); sin valor = medida estándar
   paintAll?: boolean;
@@ -195,6 +196,7 @@ export function normalizePlan(raw: any, config: any): ModulePlan {
     tramos,
     specialTramo: base.specialTramo || {},
     specialLateral: base.specialLateral || {},
+    specialLaterales: base.specialLaterales || {},
     alacenaEntrepanosWidth: base.alacenaEntrepanosWidth,
     specialWidths: base.specialWidths || {},
     paintAll: base.paintAll !== false,
@@ -225,6 +227,20 @@ export function lateralOn(plan: ModulePlan, key: string): boolean {
   if (!s?.lateral) return false;
   const v = plan.specialLateral?.[key];
   return v === undefined ? s.lateral.defaultOn : !!v;
+}
+
+/** Cantidad de laterales (0, 1 o 2) de un módulo alto. Planos anteriores (solo la casilla «con lateral») cuentan 1 si estaba marcada. */
+export function lateralCount(plan: ModulePlan, key: string): number {
+  const s = SPECIALS.find(x => x.key === key);
+  if (!s?.lateral) return 0;
+  const n = plan.specialLaterales?.[key];
+  if (typeof n === "number") return Math.max(0, Math.min(2, Math.round(n)));
+  return lateralOn(plan, key) ? 1 : 0;
+}
+
+/** Laterales con los que nace un módulo alto al agregarlo: los nichos de nevera y nevecón, 2 (uno a cada lado); las alacenas, ninguno. */
+export function defaultLaterales(key: string): number {
+  return key === "nichoNevera" || key === "nichoNevecon" ? 2 : 0;
 }
 
 export function activeSpecials(plan: ModulePlan, config: any): Array<SpecialEntry & { tramo: number; w: number }> {
@@ -1124,10 +1140,10 @@ export function computePlan(rawPlan: any, config: any): PlanResult {
     const sPainted = plan.paintKeys?.[s.key] !== false;
     if (sPainted) {
       addPieces(acc, s.pieces);
-      if (s.lateral && lateralOn(plan, s.key)) addPieces(acc, { [s.lateral.class]: 1 });
+      if (s.lateral && lateralCount(plan, s.key) > 0) addPieces(acc, { [s.lateral.class]: lateralCount(plan, s.key) });
     }
     detail.push({ t: s.tramo, tramo: plan.tramos[s.tramo]?.name || "", row: "tall", key: s.key, label: s.label, width: s.w, painted: sPainted,
-      pieces: { ...s.pieces, ...(s.lateral && lateralOn(plan, s.key) ? { [s.lateral.class]: 1 } : {}) } });
+      pieces: { ...s.pieces, ...(s.lateral && lateralCount(plan, s.key) > 0 ? { [s.lateral.class]: lateralCount(plan, s.key) } : {}) } });
     counted.set(s.key, { label: s.label, widths: [s.w] });
   });
 
@@ -1182,7 +1198,7 @@ export function kitchenModulesFromPlan(plan: any, config: any): Record<string, n
   });
   const np = normalizePlan(plan, config);
   let latTall = 0;
-  activeSpecials(np, config).forEach(s => { if ((s.key === "nichoNevecon" || s.key === "nichoNevera") && lateralOn(np, s.key)) latTall += 1; });
+  activeSpecials(np, config).forEach(s => { if (s.key === "nichoNevecon" || s.key === "nichoNevera") latTall += lateralCount(np, s.key); });
   const ex = plan?.extras || {};
   if ((ex.latNevera || 0) + latTall > 0) out.lateralNichoNevera = (ex.latNevera || 0) + latTall;
   if ((ex.latSup || 0) > 0) out.lateralMuebleSuperior = ex.latSup;

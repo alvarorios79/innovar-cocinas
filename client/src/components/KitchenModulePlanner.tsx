@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   CATALOG, CATALOG_BY_KEY, SPECIALS,
-  normalizePlan, computePlan, rowItems, rowUsed, activeSpecials, lateralOn, isPainted,
+  normalizePlan, computePlan, rowItems, rowUsed, activeSpecials, lateralOn, lateralCount, defaultLaterales, isPainted,
   addModuleToPlan, removeModuleFromPlan, setTallLock, tallLock, setModuleWidth, moveModule, moveModuleToTramo, primerHueco, setDefaultWidth, esquinasDeLayout, girarEsquinero, espaciosLibres, ampliarMueble, pegarMueble, moveTall, dropModule, dropTall, moverValidando, tidyPlan, packRow, setModuleLock, setTypeWidth, alignEnd, rebuildAutoUpper,
   round2,
   specialWidth,
@@ -165,10 +165,11 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
 
   // Agrega un módulo alto en la pared elegida: plano + casilla de la cotización en una sola actualización
   const agregarAlto = (key: string, t: number) => {
-    if (!onPlanSpecial) { edit(p => { p.specialTramo = { ...(p.specialTramo || {}), [key]: t }; }); onSpecialToggle?.(key, true); return; }
+    if (!onPlanSpecial) { edit(p => { p.specialTramo = { ...(p.specialTramo || {}), [key]: t }; p.specialLaterales = { ...(p.specialLaterales || {}), [key]: p.specialLaterales?.[key] ?? defaultLaterales(key) }; }); onSpecialToggle?.(key, true); return; }
     guardarHistorial();
     const p: ModulePlan = JSON.parse(JSON.stringify(plan));
     p.specialTramo = { ...(p.specialTramo || {}), [key]: t };
+    p.specialLaterales = { ...(p.specialLaterales || {}), [key]: p.specialLaterales?.[key] ?? defaultLaterales(key) };   // nace con sus laterales (nichos: 2, uno a cada lado)
     try { tidyPlan(p, { ...config, specialModules: { ...(config?.specialModules || {}), [key]: true } }); } catch { /* se deja como quedó */ }
     onPlanSpecial(p, key, true);
   };
@@ -659,11 +660,16 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
   const renderLaterales = () => specials.filter(sp => sp.lateral).length > 0 ? (
     <div className="flex flex-wrap items-center gap-3 text-[11px] text-amber-100/80">
       {specials.filter(sp => sp.lateral).map(sp => (
-        <label key={sp.key} className="flex items-center gap-1 cursor-pointer">
-          <input type="checkbox" className="h-3.5 w-3.5 accent-amber-500" checked={lateralOn(plan, sp.key)}
-            onChange={(e) => edit(p => { p.specialLateral = { ...(p.specialLateral || {}), [sp.key]: e.target.checked }; })} />
-          {sp.label}: con lateral (pieza grande)
-        </label>
+        <span key={sp.key} className="flex flex-wrap items-center gap-1">
+          {sp.label}: laterales (pieza grande)
+          {[0, 1, 2].map(n => (
+            <button key={n} type="button"
+              className={`h-7 min-w-[2rem] px-2 rounded border font-semibold ${lateralCount(plan, sp.key) === n ? "bg-amber-500/80 border-amber-300 text-black" : "bg-white/10 border-white/20 hover:bg-white/20"}`}
+              onClick={() => edit(p => { p.specialLaterales = { ...(p.specialLaterales || {}), [sp.key]: n }; })}
+              title={n === 0 ? "Entre dos muros: no lleva laterales" : n === 1 ? "Junto a un muro: lleva 1 lateral" : "Libre por los dos lados: lleva 2 laterales"}>{n}</button>
+          ))}
+          <span className="text-amber-100/50">{lateralCount(plan, sp.key) === 2 ? "uno a cada lado" : lateralCount(plan, sp.key) === 1 ? "el otro lado es pared" : "entre muros"}</span>
+        </span>
       ))}
     </div>
   ) : null;

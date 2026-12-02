@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement
 import {
   CATALOG, CATALOG_BY_KEY, SPECIALS,
   normalizePlan, computePlan, rowItems, rowUsed, activeSpecials, lateralOn, isPainted,
-  addModuleToPlan, removeModuleFromPlan, setModuleWidth, moveModule, moveModuleToTramo, primerHueco, setDefaultWidth, esquinasDeLayout, girarEsquinero, espaciosLibres, ampliarMueble, pegarMueble, moveTall, dropModule, dropTall, moverValidando, tidyPlan, packRow, setModuleLock, setTypeWidth, alignEnd, rebuildAutoUpper,
+  addModuleToPlan, removeModuleFromPlan, setTallLock, tallLock, setModuleWidth, moveModule, moveModuleToTramo, primerHueco, setDefaultWidth, esquinasDeLayout, girarEsquinero, espaciosLibres, ampliarMueble, pegarMueble, moveTall, dropModule, dropTall, moverValidando, tidyPlan, packRow, setModuleLock, setTypeWidth, alignEnd, rebuildAutoUpper,
   round2,
   specialWidth,
   type ModulePlan, type PlanModule, type PlanRow,
@@ -204,6 +204,27 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
           <span className="font-mono">{m2(s.w)} m</span>
           <span className="text-amber-100/50">piso a techo: ocupa superior e inferior</span>
           {(() => {
+            const st = rowItems(plan, s.tramo, "lower", config).find(i => i.kind === "tall" && i.key === s.key)?.start ?? 0;
+            const lk = tallLock(plan, s.key);
+            const tr1 = plan.tramos[s.tramo];
+            return (
+              <>
+                <label className="flex items-center gap-1">
+                  desde el borde izquierdo
+                  <MedidaCampo cero valor={round2(st)} onCambio={(v) => edit(p => setTallLock(p, s.key, v, config))}
+                    className="w-16 bg-black/20 border-b border-amber-300/60 text-right font-mono text-sm focus:outline-none" />
+                  m
+                </label>
+                <span className="text-amber-100/50">termina en {m2(st + s.w)} m{tr1 && tr1.length > 0 ? ` · a la derecha quedan ${m2(tr1.length - st - s.w)} m` : ""}</span>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input type="checkbox" className="accent-amber-400" checked={lk !== undefined}
+                    onChange={(e) => edit(p => setTallLock(p, s.key, e.target.checked ? st : null, config))} />
+                  🔒 ubicación bloqueada
+                </label>
+              </>
+            );
+          })()}
+          {(() => {
             const sp = plan.paintKeys?.[s.key] !== false;
             return (
               <button type="button"
@@ -214,8 +235,8 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
             );
           })()}
           <span className="flex gap-1">
-            <button type="button" className="w-9 h-9 rounded bg-white/10 hover:bg-white/25" onClick={() => edit(p => moveTall(p, s.key, -1, config))} title="Mover a la izquierda">◀</button>
-            <button type="button" className="w-9 h-9 rounded bg-white/10 hover:bg-white/25" onClick={() => edit(p => moveTall(p, s.key, 1, config))} title="Mover a la derecha">▶</button>
+            <button type="button" className="w-9 h-9 rounded bg-white/10 hover:bg-white/25 disabled:opacity-30" disabled={tallLock(plan, s.key) !== undefined} onClick={() => edit(p => moveTall(p, s.key, -1, config))} title="Mover a la izquierda">◀</button>
+            <button type="button" className="w-9 h-9 rounded bg-white/10 hover:bg-white/25 disabled:opacity-30" disabled={tallLock(plan, s.key) !== undefined} onClick={() => edit(p => moveTall(p, s.key, 1, config))} title="Mover a la derecha">▶</button>
           </span>
         </div>
       );
@@ -255,7 +276,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
               className="w-12 bg-black/20 border-b border-amber-300/60 text-right font-mono focus:outline-none" />
           </label>
         )}
-        {mod.key === "ventana" && (() => {
+        {(mod.key === "ventana" || (!cat.corner && mod.alsoTramo === undefined && !mod.autoOf)) && (() => {
           const tr0 = plan.tramos[sel.t];
           const st = rowItems(plan, sel.t, sel.row, config).find(i => i.mod?.id === mod.id)?.start ?? 0;
           const locked = mod.lockAt !== undefined;
@@ -273,6 +294,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
                   onChange={(e) => edit(p => setModuleLock(p, sel.t, sel.row, mod.id, e.target.checked ? st : null, config))} />
                 🔒 ubicación bloqueada
               </label>
+              {mod.key !== "ventana" && <span className="text-white/50">{locked ? "No se mueve solo ni se arrastra; los demás se acomodan alrededor." : "Escribe la medida exacta o marca el candado para dejarlo fijo."}</span>}
             </>
           );
         })()}

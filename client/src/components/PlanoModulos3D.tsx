@@ -7,7 +7,7 @@ import { ColorFrentes, disenoPorNombre, piedraPorNombre, tipoPiedra } from "./Co
 import { countertopSwatchUrl } from "@shared/countertopCatalog";
 import { woodSwatchUrl } from "@shared/primaderaCatalog";
 import { geometriaParedes, ALTO_INFERIOR_CM, ARRANQUE_SUPERIOR_CM, FONDO_INFERIOR_CM, FONDO_SUPERIOR_CM, SEPARACION_PARALELA_POR_DEFECTO } from "@shared/cocinaParedes";
-import { CATALOG_BY_KEY, rowItems, isPainted, round2, type ModulePlan, type PlanRow } from "@shared/kitchenModulePlan";
+import { CATALOG_BY_KEY, rowItems, isPainted, round2, tallLock, type ModulePlan, type PlanRow } from "@shared/kitchenModulePlan";
 
 // Plano de módulos de la cocina en 3D. Reemplaza al dibujo de frente 2D: se ve la cocina como la va a ver el cliente.
 //  · La cámara se mueve libre (girar, acercar, desplazar) y se deja donde quede cómoda.
@@ -383,7 +383,7 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
             return;
           }
           poner(it.key, "lower", offX + it.start, it.width, 0, hInf, dIni, profInf,
-            { pick: mine, kind: "mod", t, row: "lower", id: it.mod!.id, start: it.start, w: it.width, corner: !!cat.corner, painted: isPainted(plan, it.mod!, "lower") }, selected, it.fromPrev, `${cat.short} ${fm(it.width)}`);
+            { pick: mine, kind: "mod", t, row: "lower", id: it.mod!.id, start: it.start, w: it.width, corner: !!cat.corner, painted: isPainted(plan, it.mod!, "lower"), fijo: it.mod!.lockAt !== undefined }, selected, it.fromPrev, `${cat.short} ${fm(it.width)}`);
         });
         // Superiores (la ventana del plano se dibuja como vidrio)
         if (!isBloque) rowItems(plan, t, "upper", config).forEach((it) => {
@@ -408,13 +408,13 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
             return;
           }
           poner(it.key, "upper", it.start, it.width, arranque, Math.max(0.3, Math.min(ALTO_SUPERIOR_MAX, alto - arranque)), GROSOR / 2, profSup,
-            { pick: mine, kind: "mod", t, row: "upper", id: it.mod!.id, start: it.start, w: it.width, corner: !!cat.corner, painted: isPainted(plan, it.mod!, "upper") }, selected, it.fromPrev, `${cat.short} ${fm(it.width)}`);
+            { pick: mine, kind: "mod", t, row: "upper", id: it.mod!.id, start: it.start, w: it.width, corner: !!cat.corner, painted: isPainted(plan, it.mod!, "upper"), fijo: it.mod!.lockAt !== undefined }, selected, it.fromPrev, `${cat.short} ${fm(it.width)}`);
         });
         // Módulos de piso a techo (nichos, alacenas, torre)
         if (!isBloque) rowItems(plan, t, "lower", config).forEach((it) => {
           if (it.kind !== "tall" || !it.special) return;
           const selected = !!sel && "tall" in sel && sel.tall === it.key;
-          poner(it.key, "tall", it.start, it.width, 0, alto, GROSOR / 2, profInf, { pick: true, kind: "tall", t, key: it.key, start: it.start, w: it.width }, selected, false, `${it.special.label} ${fm(it.width)}`);
+          poner(it.key, "tall", it.start, it.width, 0, alto, GROSOR / 2, profInf, { pick: true, kind: "tall", t, key: it.key, start: it.start, w: it.width, fijo: tallLock(plan, it.key) !== undefined }, selected, false, `${it.special.label} ${fm(it.width)}`);
         });
         // Ventanas/puertas del levantamiento que NO están en el plano (puertas y ventanas bajas): solo de contexto
         if (!isBloque) aber.filter((a) => a.pared === t).forEach((a) => {
@@ -505,7 +505,7 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
       try { cv.setPointerCapture(e.pointerId); } catch { /* sin captura el arrastre igual funciona */ }
       // Isla/barra: solo su base la mueve entera, y SOLO mientras está vacía; con módulos puestos queda bloqueada y cada módulo se acomoda por su cuenta
       const gb = d.kind === "losa" ? grupoBloque(hit.object) : undefined;
-      const fija = d.kind === "losa" && (ultimo.current.plan.tramos[d.t]?.lower.length ?? 0) > 0;
+      const fija = (d.kind === "losa" && (ultimo.current.plan.tramos[d.t]?.lower.length ?? 0) > 0) || !!d.fijo;   // un módulo BLOQUEADO tampoco se arrastra
       // El mueble se mueve COMPLETO (cuerpo, puertas, gavetas, losa…): se mueve su grupo, no solo la pieza tocada
       const gm = d.kind === "mod" || d.kind === "tall" ? hit.object.parent ?? undefined : undefined;   // arrastrar cualquier parte de la isla/barra mueve TODO el bloque (los módulos se reordenan con ◀ ▶)
       arrastrando = { obj: hit.object, d, x0: e.clientX, y0: e.clientY, grab, mundo0: p0, pos0: hit.object.position.clone(), planoY, fija, bloque: gb, bloquePos0: gb?.position.clone(), grupoMod: gm, grupoPos0: gm?.position.clone(), loc0: gm?.parent ? gm.parent.worldToLocal(p0.clone()) : undefined };

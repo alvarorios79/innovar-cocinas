@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { removeModuleFromPlan, normalizePlan, addModuleToPlan, setModuleWidth, moveModuleToTramo, primerHueco, esquinasDeLayout, girarEsquinero, tidyPlan, dropModule, moverValidando, setModuleWidth, setDefaultWidth, espaciosLibres, ampliarMueble, pegarMueble, rebuildAutoUpper, computePlan, ventanasDeLevantamiento, rowItems } from "../shared/kitchenModulePlan";
+import { setModuleLock, setTallLock, tallLock, placeTall, removeModuleFromPlan, normalizePlan, addModuleToPlan, setModuleWidth, moveModuleToTramo, primerHueco, esquinasDeLayout, girarEsquinero, tidyPlan, dropModule, moverValidando, setModuleWidth, setDefaultWidth, espaciosLibres, ampliarMueble, pegarMueble, rebuildAutoUpper, computePlan, ventanasDeLevantamiento, rowItems } from "../shared/kitchenModulePlan";
 import { buildKitchenQuoteDescription } from "./kitchen-description";
 
 // ¿El plano de módulos describe de verdad la cocina? Se arma una cocina paralela de 2 paredes (3,0 m y 2,4 m),
@@ -74,6 +74,62 @@ describe("Módulo de lavaplatos ampliable", () => {
     const despues = computePlan(cfg.modulePlan, cfg);
     expect(despues.pieces).toEqual(antes.pieces);                 // misma pintura: 2 puertas y 1 gola
     expect(despues.modules.find((x: any) => x.label.toLowerCase().includes("lavaplatos"))?.widths).toEqual([1]);
+  });
+});
+
+describe("Bloquear un módulo en su lugar (cualquier módulo y los módulos altos como la nevera)", () => {
+  const cfg: any = { shape: "premium", layout: "L", totalMeters: 6.4, specialModules: { nichoNevera: true }, countertop: {}, island: { enabled: false, meters: 0 }, bar: { enabled: false, meters: 0 }, paintedDoors: { enabled: false } };
+  const armar = () => {
+    const p: any = normalizePlan({ enabled: true, tramos: [{ name: "Pared A", length: 3.6, upper: [], lower: [] }, { name: "Pared B", length: 2.8, upper: [], lower: [] }], extras: {}, specialTramo: { nichoNevera: 0 } }, cfg);
+    const a = addModuleToPlan(p, 0, "lower", "moduloLavaplatos", cfg)!;
+    const b = addModuleToPlan(p, 0, "lower", "moduloEstufaHorno", cfg)!;
+    const c = addModuleToPlan(p, 0, "lower", "cajoneroTriple", cfg)!;
+    tidyPlan(p, cfg);
+    return { p, a, b, c };
+  };
+  const start = (p: any, id: string, row: "lower" | "upper" = "lower") => rowItems(p, 0, row, cfg).find((i) => i.mod?.id === id)!.start;
+  const nevera = (p: any, row: "lower" | "upper" = "lower") => rowItems(p, 0, row, cfg).find((i) => i.kind === "tall")!;
+
+  it("el cajonero se da una ubicación exacta pegado a la nevera, queda sin espacio y bloqueado", () => {
+    const { p, c } = armar();
+    const nev = nevera(p);
+    setModuleLock(p, 0, "lower", c.id, nev.start + nev.width, cfg); tidyPlan(p, cfg);
+    expect(start(p, c.id)).toBeCloseTo(nev.start + nev.width, 2);                       // justo donde termina la nevera: sin hueco
+    expect(p.tramos[0].lower.find((m: any) => m.id === c.id).lockAt).toBeCloseTo(0.75, 2);
+  });
+
+  it("un módulo bloqueado no se mueve al arrastrarlo ni cuando se agregan otros; los demás se acomodan alrededor", () => {
+    const { p, c } = armar();
+    setModuleLock(p, 0, "lower", c.id, 2.2, cfg); tidyPlan(p, cfg);
+    const fijo = start(p, c.id);
+    dropModule(p, 0, "lower", c.id, 0.1, cfg, true); tidyPlan(p, cfg);                   // intento de arrastre: se ignora
+    expect(start(p, c.id)).toBeCloseTo(fijo, 2);
+    addModuleToPlan(p, 0, "lower", "moduloAlmacInf", cfg); tidyPlan(p, cfg);
+    expect(start(p, c.id)).toBeCloseTo(fijo, 2);
+    setModuleLock(p, 0, "lower", c.id, null, cfg);                                        // al desbloquear vuelve a moverse
+    expect(p.tramos[0].lower.find((m: any) => m.id === c.id).lockAt).toBeUndefined();
+  });
+
+  it("la nevera (módulo alto) se bloquea en su lugar, arriba y abajo, y no se mueve ni con ◀ ▶ ni al soltarla", () => {
+    const { p } = armar();
+    setTallLock(p, "nichoNevera", 1.5, cfg); tidyPlan(p, cfg);
+    expect(tallLock(p, "nichoNevera")).toBeCloseTo(1.5, 2);
+    expect(nevera(p, "lower").start).toBeCloseTo(1.5, 2);
+    expect(nevera(p, "upper").start).toBeCloseTo(1.5, 2);                                // arriba queda sobre el mismo lugar
+    placeTall(p, "nichoNevera", 0, cfg); tidyPlan(p, cfg);                                // intento de moverla: se ignora
+    expect(nevera(p, "lower").start).toBeCloseTo(1.5, 2);
+    setTallLock(p, "nichoNevera", null, cfg);
+    expect(tallLock(p, "nichoNevera")).toBeUndefined();
+  });
+
+  it("con la nevera bloqueada, un cajonero se pega a su lado (a la derecha y a la izquierda) sin dejar espacio", () => {
+    const { p, a, c } = armar();
+    setTallLock(p, "nichoNevera", 1.5, cfg); tidyPlan(p, cfg);
+    const nev = nevera(p);
+    setModuleLock(p, 0, "lower", c.id, nev.start + nev.width, cfg); tidyPlan(p, cfg);   // derecha de la nevera
+    expect(start(p, c.id)).toBeCloseTo(2.25, 2);
+    setModuleLock(p, 0, "lower", a.id, nev.start - 0.7, cfg); tidyPlan(p, cfg);         // izquierda de la nevera
+    expect(start(p, a.id) + 0.7).toBeCloseTo(1.5, 2);
   });
 });
 

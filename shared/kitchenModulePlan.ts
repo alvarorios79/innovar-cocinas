@@ -124,7 +124,7 @@ export interface ModulePlan {
   conManijas?: boolean;  // por defecto las cocinas son estilo gola (sin manijas); true = con manijas, solo si el cliente lo pide
   autoUpper?: boolean;   // al agregar un inferior, agregar su superior (por defecto sí)
   suppress?: string[];   // superiores automáticos que el usuario quitó a propósito ("idInferior:clave")
-  specialPos?: Record<string, { u: number; l: number; ou?: number; ol?: number; gu?: number; gl?: number }>; // posición (índice) de cada módulo de piso a techo en cada fila
+  specialPos?: Record<string, { u: number; l: number; ou?: number; ol?: number; gu?: number; gl?: number; lk?: number }>;   // lk = ubicación BLOQUEADA del módulo alto (m desde el inicio de la pared) // posición (índice) de cada módulo de piso a techo en cada fila
   defaultWidth?: Record<string, number>;               // ancho que el usuario eligió por tipo de módulo
   paintRows?: { upper?: boolean; lower?: boolean };   // ¿van pintados los superiores / inferiores?
   paintKeys?: Record<string, boolean>;                // por tipo de módulo (ej. todos los cajoneros)
@@ -594,7 +594,7 @@ export function rowItems(plan: ModulePlan, t: number, row: PlanRow, config: any)
   const talls = activeSpecials(plan, config).filter(s => s.tramo === t).map(s => ({ s, idx: tallPos(plan, t, row, s.key), ord: tallOrd(plan, t, row, s.key) }));
   for (let i = 0; i <= own.length; i++) {
     talls.filter(x => x.idx === i).sort((a, b) => a.ord - b.ord).forEach(x => {
-      pos += tallGap(plan, row, x.s.key);
+      { const lk = tallLock(plan, x.s.key); if (lk !== undefined) pos = lk; else pos += tallGap(plan, row, x.s.key); }
       out.push({ kind: "tall", key: x.s.key, width: x.s.w, start: pos, fromPrev: false, ownIndex: -1, special: x.s }); pos += x.s.w;
     });
     if (i < own.length) {
@@ -621,6 +621,12 @@ export function rowEnd(plan: ModulePlan, t: number, row: PlanRow, config: any): 
 export function tallGap(plan: ModulePlan, row: PlanRow, key: string): number {
   const st = plan.specialPos?.[key];
   return Math.max(0, (row === "upper" ? st?.gu : st?.gl) || 0);
+}
+
+/** Ubicación bloqueada de un módulo de piso a techo (m desde el inicio de la pared), o undefined si se mueve libremente. */
+export function tallLock(plan: ModulePlan, key: string): number | undefined {
+  const v = plan.specialPos?.[key]?.lk;
+  return typeof v === "number" ? v : undefined;
 }
 
 // Orden entre módulos de piso a techo que caen en el mismo lugar de la fila.
@@ -661,7 +667,7 @@ function saveList(p: ModulePlan, row: PlanRow, list: OwnEl[], config: any) {
 // Un "lugar" es el siguiente elemento de la fila, sea un módulo u otro módulo de piso a techo.
 export function moveTall(p: ModulePlan, key: string, dir: -1 | 1, config: any) {
   const sp = activeSpecials(p, config).find(s => s.key === key);
-  if (!sp) return;
+  if (!sp || tallLock(p, key) !== undefined) return;   // bloqueado: no se mueve
   (["upper", "lower"] as PlanRow[]).forEach(row => {
     const list = ownList(p, sp.tramo, row, config);
     const pos = list.findIndex(el => el.kind === "tall" && el.key === key);
@@ -676,7 +682,7 @@ export function moveTall(p: ModulePlan, key: string, dir: -1 | 1, config: any) {
 // Coloca un módulo de piso a techo donde se soltó (x en metros desde el inicio de la pared), en las dos filas.
 export function placeTall(p: ModulePlan, key: string, x: number, config: any) {
   const sp = activeSpecials(p, config).find(s => s.key === key);
-  if (!sp) return;
+  if (!sp || tallLock(p, key) !== undefined) return;   // bloqueado: no se mueve
   const widthOf = (el: OwnEl) => el.kind === "mod" ? el.mod.width : (activeSpecials(p, config).find(s => s.key === el.key)?.w || 0);
   (["upper", "lower"] as PlanRow[]).forEach(row => {
     const prefix = rowItems(p, sp.tramo, row, config).filter(i => i.fromPrev).reduce((a, i) => a + i.width, 0);
@@ -700,6 +706,9 @@ function dropInRow(p: ModulePlan, t: number, row: PlanRow, target: DropTarget, s
   const isTarget = (el: OwnEl) => target.kind === "mod" ? (el.kind === "mod" && el.mod.id === target.id) : (el.kind === "tall" && el.key === target.key);
   const idx0 = list.findIndex(isTarget);
   if (idx0 < 0) return;
+  // Un módulo bloqueado no se arrastra: primero hay que desbloquearlo (o darle otra ubicación exacta)
+  if (target.kind === "mod" && list[idx0].kind === "mod" && (list[idx0] as { mod: PlanModule }).mod.lockAt !== undefined) return;
+  if (target.kind === "tall" && tallLock(p, target.key) !== undefined) return;
   const widthOf = (el: OwnEl) => el.kind === "mod" ? el.mod.width : (activeSpecials(p, config).find(s => s.key === el.key)?.w || 0);
   const gapOf = (el: OwnEl) => el.kind === "mod" ? Math.max(0, el.mod.gap || 0) : tallGap(p, row, el.key);
   const setGap = (el: OwnEl, g: number) => {
@@ -725,7 +734,9 @@ function dropInRow(p: ModulePlan, t: number, row: PlanRow, target: DropTarget, s
   let pos = prefix;
   const trT = p.tramos[t];
   list.forEach(e => {
-    if (e.kind === "mod" && e.mod.lockAt !== undefined) pos = e.mod.lockAt; else pos += gapOf(e);
+    if (e.kind === "mod" && e.mod.lockAt !== undefined) pos = e.mod.lockAt;
+    else if (e.kind === "tall" && tallLock(p, e.key) !== undefined) pos = tallLock(p, e.key)!;
+    else pos += gapOf(e);
     // El esquinero del final va SIEMPRE en la esquina de la pared (igual que en rowItems): el espacio hasta él es libre para mover los demás
     if (e.kind === "mod" && isTrailingCorner(e.mod) && trT && !trT.isIsland && trT.length > 0) pos = Math.max(pos, round2(trT.length - e.mod.width));
     starts.push(pos); pos += widthOf(e); ends.push(pos);
@@ -753,7 +764,7 @@ function dropInRow(p: ModulePlan, t: number, row: PlanRow, target: DropTarget, s
   }
   // 5) acomodar en el hueco
   const tl = p.tramos[t].length;
-  const esFijo = (e?: OwnEl) => !!e && e.kind === "mod" && e.mod.lockAt !== undefined;   // ventana: no se mueve ni se atraviesa
+  const esFijo = (e?: OwnEl) => !!e && ((e.kind === "mod" && e.mod.lockAt !== undefined) || (e.kind === "tall" && tallLock(p, e.key) !== undefined));   // ventana o módulo bloqueado: no se mueve ni se atraviesa
   const hueco = (a: number) => {
     const pe = a > 0 ? ends[a - 1] : prefix;
     const ns = a < list.length ? starts[a] : Infinity;
@@ -796,7 +807,38 @@ export function setModuleLock(p: ModulePlan, t: number, row: PlanRow, id: string
     if (cur) m.manual = true;
     return;
   }
-  m.lockAt = Math.max(0, round2(at));
+  if (m.key === "ventana") { m.lockAt = Math.max(0, round2(at)); return; }
+  // Cualquier otro módulo: se coloca donde se pidió (en su lugar del orden, con el imán a los vecinos) y queda BLOQUEADO ahí:
+  // ya no se corre solo ni se arrastra; los demás se acomodan a su alrededor.
+  delete m.lockAt;
+  dropModule(p, t, row, id, Math.max(0, round2(at)), config, true);
+  const donde = rowItems(p, t, row, config).find(i => i.mod?.id === id);
+  if (donde) { m.lockAt = round2(donde.start); delete m.gap; }
+}
+
+/** Da la ubicación exacta (m desde el inicio de la pared) a un módulo de piso a techo (nevera, alacena, torre…) y lo bloquea ahí; `null` lo desbloquea. */
+export function setTallLock(p: ModulePlan, key: string, at: number | null, config: any) {
+  const sp = activeSpecials(p, config).find(s => s.key === key);
+  if (!sp) return;
+  const cur = p.specialPos?.[key] || { u: tallPos(p, sp.tramo, "upper", key), l: tallPos(p, sp.tramo, "lower", key) };
+  if (at === null) {
+    const { lk: _quitado, ...resto } = cur;
+    p.specialPos = { ...(p.specialPos || {}), [key]: resto };
+    return;
+  }
+  // primero se desbloquea y se coloca en su lugar del orden; luego se fija donde quedó
+  p.specialPos = { ...(p.specialPos || {}), [key]: (({ lk: _x, ...r }) => r)(cur) };
+  placeTall(p, key, Math.max(0, round2(at)), config);
+  const tr = p.tramos[sp.tramo];
+  const lugar = rowItems(p, sp.tramo, "lower", config).find(i => i.kind === "tall" && i.key === key);
+  if (!lugar) return;
+  let x = Math.max(0, round2(at));
+  // no se sale de la pared ni se monta sobre el vecino de la izquierda
+  const previo = rowItems(p, sp.tramo, "lower", config).filter(i => i !== lugar && i.start + i.width <= lugar.start + 1e-9).reduce((a, i) => Math.max(a, i.start + i.width), 0);
+  x = Math.max(x, previo);
+  if (tr && tr.length > 0) x = Math.min(x, Math.max(0, round2(tr.length - lugar.width)));
+  const sc = p.specialPos?.[key] || cur;
+  p.specialPos = { ...(p.specialPos || {}), [key]: { ...sc, lk: round2(x) } };
 }
 
 // Mueve un módulo a la posición `start` (m) de su fila sin afectar a los demás.
@@ -1056,7 +1098,7 @@ export function computePlan(rawPlan: any, config: any): PlanResult {
         const its = rowItems(plan, t, r, config);
         its.filter(i => i.kind === "mod" && i.mod!.lockAt !== undefined).forEach(w => {
           const hit = its.find(o => o !== w && o.start < w.start + w.width - 0.01 && o.start + o.width > w.start + 0.01);
-          if (hit) warnings.push(`${tr.name}: ${(hit.kind === "mod" ? CATALOG_BY_KEY[hit.key]?.short : hit.special?.label) || hit.key} se cruza con la ventana (${w.start.toFixed(2)}–${(w.start + w.width).toFixed(2)} m).`);
+          if (hit) warnings.push(`${tr.name}: ${(hit.kind === "mod" ? CATALOG_BY_KEY[hit.key]?.short : hit.special?.label) || hit.key} se cruza con ${w.key === "ventana" ? "la ventana" : `el módulo bloqueado ${CATALOG_BY_KEY[w.key]?.short || w.key}`} (${w.start.toFixed(2)}–${(w.start + w.width).toFixed(2)} m).`);
         });
       });
       const pairs: Array<[string[], string[], string]> = [

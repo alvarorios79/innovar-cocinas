@@ -182,6 +182,7 @@ export async function createQuotationVersion(
     generalNotes: parent.generalNotes,
     discountPercent: parent.discountPercent,
     discountAmount: parent.discountAmount,
+    includeIva: parent.includeIva,   // si la versión anterior llevaba IVA, la nueva también
   }).returning({ id: quotations.id });
 
   const newQuotationId = result[0].id;
@@ -210,6 +211,7 @@ export async function createQuotationVersion(
         doorConfig: item.doorConfig,
         tvCenterConfig: item.tvCenterConfig,
         countertopConfig: item.countertopConfig,
+        bathroomConfig: item.bathroomConfig,   // el mueble de baño también se copia a la nueva versión (antes se perdía)
       }))
     );
   }

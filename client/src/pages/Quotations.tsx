@@ -13,6 +13,7 @@ import { CountertopConfigurator, CountertopConfig, defaultCountertopConfig } fro
 import { cocinaDeLevantamiento } from "@shared/cocinaParedes";
 import { componentesMarcados } from "@shared/closetComponentes";
 import { conservarDescripcionBano } from "@shared/banoPrecios";
+import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLoad";
 import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
@@ -1009,6 +1010,7 @@ export default function Quotations() {
           fixedCostsAmount: typeof item.fixedCostsAmount === 'string' ? parseFloat(item.fixedCostsAmount) : (item.fixedCostsAmount || 600000),
           hardwareSelections: item.hardwareSelections || [],
           closetConfig: item.closetConfig ? {
+            ...item.closetConfig,   // se conserva TODO lo que traía (distribución, adicionales, levantamiento…); abajo solo se rellena lo que falte
             type: item.closetConfig.type || "estandar",
             width: item.closetConfig.width || 0,
             height: item.closetConfig.height || 0,
@@ -1053,9 +1055,11 @@ export default function Quotations() {
             subtotal: item.tvCenterConfig.subtotal ?? 2800000,
           } : undefined,
           doorConfig: item.doorConfig ? {
+            ...item.doorConfig,   // se conserva todo lo que traía; abajo solo se rellena lo que falte
             // Soporte para estructura antigua (puerta única) y nueva (lista de puertas)
             doors: item.doorConfig.doors && Array.isArray(item.doorConfig.doors) 
               ? item.doorConfig.doors.map((door: any) => ({
+                  ...door,   // incluye el recargo por puerta alta (tallDoorSurcharge): antes se perdía al abrir la cotización para editarla
                   id: door.id || Math.random().toString(36).substr(2, 9),
                   type: door.type || "batiente",
                   widthRange: door.widthRange || "50-85",
@@ -1067,6 +1071,7 @@ export default function Quotations() {
                   location: door.location || "",
                   notes: door.notes || "",
                   pricePerUnit: door.pricePerUnit ?? 890000,
+                  tallDoorSurcharge: door.tallDoorSurcharge ?? 0,
                   lineTotal: door.lineTotal ?? (door.pricePerUnit ?? 890000) * (door.quantity ?? 1),
                 }))
               : [{
@@ -1127,45 +1132,16 @@ export default function Quotations() {
               alacenaHerraje: item.kitchenConfig.specialModules?.alacenaHerraje ?? false,
               torreHornos: item.kitchenConfig.specialModules?.torreHornos ?? false,
             },
-            countertop: {
-              type: item.kitchenConfig.countertop?.type ?? "",
-              meters: item.kitchenConfig.countertop?.meters ?? 0,
-              depthSurcharge: item.kitchenConfig.countertop?.depthSurcharge ?? "none",
-              sinMeson: (item.kitchenConfig.countertop as any)?.sinMeson ?? false,
-            },
-            island: {
-              enabled: item.kitchenConfig.island?.enabled ?? false,
-              meters: item.kitchenConfig.island?.meters ?? 0,
-              countertopType: item.kitchenConfig.island?.countertopType ?? "",
-              hasLaterals: item.kitchenConfig.island?.hasLaterals ?? false,
-              incluyeLateralesIsla: item.kitchenConfig.island?.incluyeLateralesIsla ?? item.kitchenConfig.island?.hasLaterals ?? false,
-              incluyeRegrueso: item.kitchenConfig.island?.incluyeRegrueso ?? item.kitchenConfig.island?.hasLaterals ?? false,
-              incluyeSalpicaderoAlto: item.kitchenConfig.island?.incluyeSalpicaderoAlto ?? false,
-              incluyeSalpicaderoBajo: (item.kitchenConfig.island as any)?.incluyeSalpicaderoBajo ?? false,
-              incluyeLavaplatos: item.kitchenConfig.island?.incluyeLavaplatos ?? false,
-              incluyeLedIsla: item.kitchenConfig.island?.incluyeLedIsla ?? false,
-              ledMLIsla: item.kitchenConfig.island?.ledMLIsla ?? 0,
-              modulosDescriptivos: item.kitchenConfig.island?.modulosDescriptivos ?? {},
-            },
-            bar: {
-              enabled: item.kitchenConfig.bar?.enabled ?? false,
-              meters: item.kitchenConfig.bar?.meters ?? 0,
-              countertopType: item.kitchenConfig.bar?.countertopType ?? "",
-              hasLateral: item.kitchenConfig.bar?.hasLateral ?? false,
-              barraAlturaLateral: item.kitchenConfig.bar?.barraAlturaLateral ?? 90,
-              incluyeSalpicaderoBajo: (item.kitchenConfig.bar as any)?.incluyeSalpicaderoBajo ?? false,
-              incluyePedestal: item.kitchenConfig.bar?.incluyePedestal ?? false,
-              cantPedestales: (item.kitchenConfig.bar as any)?.cantPedestales ?? 1,
-              reglaV2: (item.kitchenConfig.bar as any)?.reglaV2,
-              incluyeHerraje: item.kitchenConfig.bar?.incluyeHerraje ?? false,
-              esImportado: item.kitchenConfig.bar?.esImportado ?? false,
-              precioImportadoML: item.kitchenConfig.bar?.precioImportadoML ?? undefined,
-            },
+            // Se conserva TODO lo que traía la cotización (recargo por fondo, laterales, regrueso, lavaplatos, piedra importada…): shared/kitchenLoad.ts
+            countertop: cargarMesonPrincipal(item.kitchenConfig.countertop) as any,
+            island: cargarIsla(item.kitchenConfig.island) as any,
+            bar: cargarBarra(item.kitchenConfig.bar) as any,
             ledLighting: item.kitchenConfig.ledLighting ?? 0,
             kitchenModules: item.kitchenConfig.kitchenModules ? (() => {
               const km = item.kitchenConfig.kitchenModules!;
               const toNum = (v: any) => typeof v === 'boolean' ? (v ? 1 : 0) : (v ?? 0);
               return {
+                ...(km as any),   // conserva también los módulos que no estaban en esta lista (platero, lavaplatos, estufa con puerta, extractor y microondas…)
                 esquineroSuperior:     toNum(km.esquineroSuperior),
                 moduloAlmacSup:        toNum(km.moduloAlmacSup),
                 moduloExtractor:       toNum(km.moduloExtractor),

@@ -22,7 +22,7 @@ import { formatDate } from "@/lib/format";
 import { downloadMediaUrl, slug, uploadPortfolioPhoto, uploadProjectVideo } from "@/lib/portfolioMedia";
 import {
   AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Film, ImagePlus, Loader2, Megaphone,
-  ArrowRightLeft, CheckCircle2, Circle, ListChecks, MoreVertical, RotateCcw, RotateCw, Star, Trash2, Video, X,
+  ArrowRightLeft, CheckCircle2, Circle, Copy, ListChecks, MessageCircle, Send, MoreVertical, RotateCcw, RotateCw, Star, Trash2, Video, X,
 } from "lucide-react";
 import { MAX_VIDEO_BYTES, PORTFOLIO_SECTIONS, canEditPortfolio, formatBytes, type PortfolioSection } from "@shared/portfolio";
 import { HISTORIC_KINDS, WORK_KINDS, worksLabel, type WorkKind } from "@shared/workTypes";
@@ -111,6 +111,18 @@ export default function PortafolioProyecto() {
     onSuccess: () => { refresh(); toast.success("Video quitado del portafolio"); },
     onError: (e) => toast.error(e.message),
   });
+  const showcaseQ = trpc.portfolio.getShowcase.useQuery({ projectId });
+  const setShowcaseMut = trpc.portfolio.setShowcase.useMutation({
+    onSuccess: () => { showcaseQ.refetch(); toast.success("Listo: este video es la presentación para el cliente"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const clearShowcaseMut = trpc.portfolio.clearShowcase.useMutation({
+    onSuccess: () => { showcaseQ.refetch(); toast.success("El enlace del cliente ya no funciona"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const showcaseLink = showcaseQ.data ? `${window.location.origin}/muestra?token=${showcaseQ.data.token}` : "";
+  const showcaseText = `Hola 👋 Te comparto cómo hacemos una cocina en Innovar, de principio a fin, en un video de 1 minuto:\n${showcaseLink}`;
+
   const hideMut = trpc.portfolio.setHidden.useMutation({
     onSuccess: (r) => {
       refresh();
@@ -495,6 +507,13 @@ export default function PortafolioProyecto() {
                         <a href={downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`)} download title="Descargar">
                           <Button size="icon" variant="ghost" className="h-8 w-8"><Download className="h-4 w-4" /></Button>
                         </a>
+                        {canEdit && showcaseQ.data?.videoId !== v.id && (
+                          <Button size="sm" variant="outline" className="h-8 px-2 text-xs" title="Usar como presentación para el cliente"
+                            disabled={setShowcaseMut.isPending}
+                            onClick={() => setShowcaseMut.mutate({ projectId, videoId: v.id })}>
+                            <Send className="h-3.5 w-3.5 mr-1" />Para el cliente
+                          </Button>
+                        )}
                         {canEdit && (
                           <Button
                             size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Quitar"
@@ -506,6 +525,27 @@ export default function PortafolioProyecto() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {showcaseQ.data && (
+                <div className="rounded-xl border border-primary/40 bg-primary/5 p-3 mb-3 space-y-2">
+                  <p className="text-sm font-semibold flex items-center gap-2"><Send className="h-4 w-4 text-primary" />Presentación para el cliente</p>
+                  <p className="text-xs text-muted-foreground break-all">{showcaseLink}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <a href={`https://wa.me/?text=${encodeURIComponent(showcaseText)}`} target="_blank" rel="noreferrer">
+                      <Button size="sm"><MessageCircle className="h-4 w-4 mr-1.5" />Enviar por WhatsApp</Button>
+                    </a>
+                    <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(showcaseLink); toast.success("Enlace copiado"); }}>
+                      <Copy className="h-4 w-4 mr-1.5" />Copiar enlace
+                    </Button>
+                    <a href={showcaseLink} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><ExternalLink className="h-4 w-4 mr-1.5" />Ver como cliente</Button></a>
+                    {canEdit && (
+                      <Button size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+                        if (await confirmAction({ title: "¿Desactivar el enlace del cliente?", confirmText: "Desactivar", destructive: true })) clearShowcaseMut.mutate({ projectId });
+                      }}>Desactivar enlace</Button>
+                    )}
+                  </div>
                 </div>
               )}
 

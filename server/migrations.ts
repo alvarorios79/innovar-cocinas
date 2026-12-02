@@ -122,6 +122,11 @@ export async function runMigrations() {
       sql: `CREATE TABLE IF NOT EXISTS "portfolioHistoric" ("projectId" integer PRIMARY KEY REFERENCES "projects"("id"), "workKind" varchar(30) NOT NULL, "createdBy" integer NOT NULL REFERENCES "users"("id"), "createdAt" timestamp NOT NULL DEFAULT now())`,
     },
     // Históricos con varios trabajos ("cocina,closet"): más espacio para la lista
+    // Presentación en video para enviar al cliente por enlace (sin login)
+    {
+      name: "muestra_proyecto_1",
+      sql: `CREATE TABLE IF NOT EXISTS "projectShowcase" ("projectId" integer PRIMARY KEY REFERENCES "projects"("id"), "videoId" integer NOT NULL REFERENCES "projectVideos"("id"), "token" varchar(64) NOT NULL UNIQUE, "createdBy" integer NOT NULL REFERENCES "users"("id"), "createdAt" timestamp NOT NULL DEFAULT now())`,
+    },
     {
       name: "portafolio_historicos_2",
       sql: `ALTER TABLE "portfolioHistoric" ALTER COLUMN "workKind" TYPE varchar(200)`,

@@ -1,5 +1,4 @@
 import { Toaster, toast } from "sonner";
-const CitaPublica = cargarPagina(() => import("@/pages/CitaPublica"));
 import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
@@ -11,6 +10,8 @@ import { useAuth } from "./_core/hooks/useAuth";
 import { MobileBottomNavigation } from "./components/navigation/MobileBottomNavigation";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 const Home = cargarPagina(() => import("./pages/Home"));
+const CitaPublica = cargarPagina(() => import("@/pages/CitaPublica"));
+const Muestra = cargarPagina(() => import("@/pages/Muestra"));
 const Admin = cargarPagina(() => import("./pages/Admin"));
 const Projects = cargarPagina(() => import("./pages/Projects"));
 import DashboardLayout from "./components/DashboardLayout";
@@ -68,9 +69,9 @@ function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
   // Rutas siempre públicas (nunca usan DashboardLayout)
-  const alwaysPublicRoutes = ["/login", "/forgot-password", "/reset-password", "/gallery", "/cotizacion", "/agendar", "/visita", "/cita"];
+  const alwaysPublicRoutes = ["/login", "/forgot-password", "/reset-password", "/gallery", "/cotizacion", "/agendar", "/visita", "/cita", "/muestra"];
   const isAlwaysPublic = alwaysPublicRoutes.some(
-    route => location === route || location.startsWith("/gallery") || location.startsWith("/cotizacion") || location.startsWith("/agendar") || location.startsWith("/visita") || location.startsWith("/cita")
+    route => location === route || location.startsWith("/gallery") || location.startsWith("/cotizacion") || location.startsWith("/agendar") || location.startsWith("/visita") || location.startsWith("/cita") || location.startsWith("/muestra")
   );
   if (isAlwaysPublic) return <>{children}</>;
 
@@ -105,6 +106,7 @@ function Router() {
         <Route path={"/conocimiento-elena"}><ConocimientoElena /></Route>
         <Route path={"/texturas"}><Texturas /></Route>
         <Route path={"/cita"}><CitaPublica /></Route>
+        <Route path={"/muestra"}><Muestra /></Route>
         <Route path={"/cotizacion"}><PublicQuotation /></Route>
         <Route path={"/pricing-config"}><PricingConfig /></Route>
         <Route path={"/herrajes"}><Redirect to="/pricing-config" /></Route>

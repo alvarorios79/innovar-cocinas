@@ -985,6 +985,15 @@ export const projectVideos = pgTable("projectVideos", {
 	index("projectVideos_projectId_idx").on(table.projectId),
 ]);
 
+// Presentación en video de un proyecto, para enviarla al cliente por enlace único (sin login)
+export const projectShowcase = pgTable("projectShowcase", {
+	projectId: integer().primaryKey().references(() => projects.id),
+	videoId: integer().notNull().references(() => projectVideos.id),
+	token: varchar({ length: 64 }).notNull().unique(),
+	createdBy: integer().notNull().references(() => users.id),
+	createdAt: timestamp({ mode: 'string' }).defaultNow().notNull(),
+});
+
 // Galerías quitadas del Portafolio (no borra fotos; se puede restaurar)
 export const portfolioHidden = pgTable("portfolioHidden", {
 	id: serial('id').primaryKey(),

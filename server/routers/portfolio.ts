@@ -4,13 +4,14 @@
  * - social.*: plan semanal de publicaciones, bandeja de publicaciones listas y registro de lo publicado.
  * Los videos se suben por /api/portfolio/videos (ver server/portfolio-routes.ts): son archivos grandes.
  */
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
-  clients, photoTrash, portfolioHidden, portfolioHistoric, portfolioStars, projectPhotos, projects, projectVideos, socialPublications, technicalVisitPhotos,
+  clients, photoTrash, portfolioHidden, portfolioHistoric, portfolioStars, projectPhotos, projectShowcase, projects, projectVideos, socialPublications, technicalVisitPhotos,
 } from "../../drizzle/schema";
 import { SECTION_UPLOAD_TARGET, canEditPortfolio, canViewPortfolio, type PortfolioSection } from "@shared/portfolio";
 import { HISTORIC_KINDS, historicName, parseHistoricKinds, projectWorkTypeFor, type WorkKind } from "@shared/workTypes";
@@ -96,6 +97,42 @@ export const portfolioRouter = router({
       return { starred: true };
     }),
 
+  /** Presentación en video del proyecto para el cliente (enlace único, sin login). */
+  getShowcase: protectedProcedure
+    .input(z.object({ projectId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      assertView(ctx.user.role);
+      const d = await database();
+      const [row] = await d.select().from(projectShowcase).where(eq(projectShowcase.projectId, input.projectId));
+      return row ? { videoId: row.videoId, token: row.token } : null;
+    }),
+
+  /** Marca un video como la presentación del cliente; conserva el mismo enlace si ya existía. */
+  setShowcase: protectedProcedure
+    .input(z.object({ projectId: z.number(), videoId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      assertEdit(ctx.user.role);
+      const d = await database();
+      const [v] = await d.select({ id: projectVideos.id }).from(projectVideos)
+        .where(and(eq(projectVideos.id, input.videoId), eq(projectVideos.projectId, input.projectId)));
+      if (!v) throw new TRPCError({ code: "NOT_FOUND", message: "Video no encontrado en este proyecto" });
+      const [old] = await d.select().from(projectShowcase).where(eq(projectShowcase.projectId, input.projectId));
+      const token = old?.token ?? randomBytes(18).toString("hex");
+      if (old) await d.update(projectShowcase).set({ videoId: input.videoId }).where(eq(projectShowcase.projectId, input.projectId));
+      else await d.insert(projectShowcase).values({ projectId: input.projectId, videoId: input.videoId, token, createdBy: ctx.user.id });
+      return { token };
+    }),
+
+  /** Quita la presentación: el enlace deja de funcionar. */
+  clearShowcase: protectedProcedure
+    .input(z.object({ projectId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      assertEdit(ctx.user.role);
+      const d = await database();
+      await d.delete(projectShowcase).where(eq(projectShowcase.projectId, input.projectId));
+      return { success: true };
+    }),
+
   /** Quita un video del portafolio (el archivo queda guardado por si acaso). */
   deleteVideo: protectedProcedure
     .input(z.object({ id: z.number() }))
@@ -103,6 +140,7 @@ export const portfolioRouter = router({
       assertEdit(ctx.user.role);
       const d = await database();
       await d.update(projectVideos).set({ deletedAt: new Date().toISOString() }).where(eq(projectVideos.id, input.id));
+      await d.delete(projectShowcase).where(eq(projectShowcase.videoId, input.id));
       return { success: true };
     }),
 

@@ -55,6 +55,13 @@ const cajon = (g: THREE.Group, w: number, h: number, d: number, y: number) => {
   caja(g, w - 0.05, 0.02, 0.008, 0, y + h - 0.02, d / 2 + 0.006, C.gola);
 };
 
+/** Bloque de cajones apilados desde la altura y0 hasta y0+H. */
+const bloqueCajones = (g: THREE.Group, wi: number, d: number, y0: number, H: number, c: number) => { for (let i = 0; i < c; i++) cajon(g, wi, H / c, d, y0 + (i * H) / c); };
+/** Repisa inclinada (zapatero): cae hacia el frente. */
+const repisaInclinada = (g: THREE.Group, wi: number, y: number, d: number) => {
+  const m = caja(g, wi, T, d * 0.9, 0, y, 0, C.repisa); m.rotation.x = -0.28; caja(g, wi, 0.03, 0.012, 0, y - 0.07, d * 0.42, C.repisa);
+};
+
 /** Carcasa abierta: dos costados, tapa, base y fondo. Devuelve el ancho útil interior. */
 function carcasa(g: THREE.Group, w: number, h: number, d: number, color: number) {
   caja(g, T, h, d, -w / 2 + T / 2, h / 2, 0, color);
@@ -130,6 +137,81 @@ export function crearModuloCloset3D(key: string, params: Partial<Record<ParamKey
         const r = Math.max(2, n("niveles", key === "zapatero" ? 6 : 5)), tope = h * 0.62;
         for (let i = 0; i < r; i++) { const y = T + ((tope - T) * i) / r + 0.04; repisa(g, wi, y, d); zapatos(g, wi, y, d, i); }
         if (key === "zapateroRiel") caja(g, wi - 0.04, 0.012, 0.012, 0, tope + 0.04, d / 2 - 0.03, C.tubo);
+        break;
+      }
+      case "cajoneraColgadero": {
+        const c = Math.max(1, n("cajones", 3)), H = Math.min(h * 0.5, c * 0.22);
+        bloqueCajones(g, wi, d, T, H - T, c); repisa(g, wi, H, d);
+        const yA = h - 0.2; tubo(g, wi, 0, yA, 0); ropaColgada(g, wi, yA, Math.min(1.2, yA - H - 0.1), d, 6);
+        break;
+      }
+      case "cajoneraRepisasAbajo": {
+        const c = Math.max(1, n("cajones", 3)), r = Math.max(1, n("repisas", 3)), rb = Math.max(1, n("niveles", 1));
+        const H = Math.min(h * 0.32, c * 0.2), yb = T + rb * 0.3;
+        for (let i = 1; i <= rb; i++) { repisa(g, wi, (yb * i) / rb, d); zapatos(g, wi, (yb * i) / rb, d, i); }
+        bloqueCajones(g, wi, d, yb, H, c); repisa(g, wi, yb + H + T / 2, d);
+        for (let i = 1; i <= r; i++) { const y = yb + H + ((h - yb - H - T) * i) / (r + 1); repisa(g, wi, y, d); dobladas(g, wi, y + T / 2, d, i); }
+        break;
+      }
+      case "cajoneraBandeja": {
+        const c = Math.max(1, n("cajones", 2)), H = Math.min(h * 0.3, c * 0.2);
+        bloqueCajones(g, wi, d, T, H, c);
+        caja(g, wi - 0.04, 0.02, d * 0.85, 0, H + 0.04, d * 0.12, C.repisa); caja(g, wi - 0.04, 0.012, 0.02, 0, H + 0.05, d / 2 - 0.02, C.gola);
+        const yA = h - 0.2; tubo(g, wi, 0, yA, 0); ropaColgada(g, wi, yA, Math.min(1.1, yA - H - 0.2), d, 7);
+        break;
+      }
+      case "torreMixta": {
+        const c = Math.max(1, n("cajones", 2)), r = Math.max(1, n("repisas", 4)), rb = Math.max(0, n("niveles", 1));
+        const yb = rb ? T + rb * 0.3 : T, H = Math.min(h * 0.28, c * 0.2);
+        for (let i = 1; i <= rb; i++) repisa(g, wi, (yb * i) / rb - 0.0, d);
+        bloqueCajones(g, wi, d, yb, H, c); repisa(g, wi, yb + H + T / 2, d);
+        for (let i = 1; i <= r; i++) { const y = yb + H + ((h - yb - H - T) * i) / (r + 1); repisa(g, wi, y, d); if (i % 2) dobladas(g, wi, y + T / 2, d, i); }
+        break;
+      }
+      case "cubiculosCajones": {
+        const col = Math.max(1, n("columnas", 2)), r = Math.max(2, n("niveles", 3)), c = Math.max(1, n("cajones", 4));
+        const filas = Math.max(1, Math.ceil(c / col)), H = Math.min(h * 0.36, filas * 0.2), top = h - H;
+        // cajones anchos, de a `col` por fila, abajo
+        for (let f = 0; f < filas; f++) for (let j = 0; j < col; j++) if (f * col + j < c) {
+          const ww = wi / col, y0 = T + (f * (H - T)) / filas;
+          caja(g, ww - 0.01, (H - T) / filas - 0.012, 0.018, -wi / 2 + ww * (j + 0.5), y0 + (H - T) / filas / 2, d / 2 - 0.005, C.puerta);
+          caja(g, ww - 0.05, 0.02, 0.008, -wi / 2 + ww * (j + 0.5), y0 + (H - T) / filas - 0.02, d / 2 + 0.006, C.gola);
+        }
+        repisa(g, wi, H, d);
+        const hc = h - H;
+        for (let i = 1; i < r; i++) repisa(g, wi, H + (hc * i) / r, d);
+        for (let i = 1; i < col; i++) caja(g, T, hc - T, d - 0.01, -wi / 2 + (wi * i) / col, H + hc / 2, 0, C.repisa);
+        for (let i = 0; i < r; i++) for (let j = 0; j < col; j++) if ((i + j) % 2 === 0) dobladas(g, wi / col - 0.03, H + T / 2 + (hc * i) / r, d, i + j);
+        void top;
+        break;
+      }
+      case "zapateroInclinado": {
+        const r = Math.max(3, n("niveles", 7)), tope = h * 0.8;
+        for (let i = 0; i < r; i++) { const y = T + 0.12 + ((tope - T) * i) / r; repisaInclinada(g, wi, y, d); caja(g, 0.17, 0.09, Math.min(0.28, d * 0.5), -wi / 4, y + 0.06, 0.02, i % 2 ? C.zapato2 : C.zapato); if (wi > 0.5) caja(g, 0.17, 0.09, Math.min(0.28, d * 0.5), wi / 4, y + 0.06, 0.02, i % 2 ? C.zapato : C.zapato2); }
+        break;
+      }
+      case "zapateroExtraible": {
+        const r = Math.max(2, n("niveles", 3)), H = Math.min(h * 0.6, r * 0.3);
+        for (let i = 0; i < r; i++) {
+          const y = T + 0.02 + (i * (H - 0.02)) / r;
+          const b = caja(g, wi - 0.04, 0.05, d * 0.7, 0, y + 0.03, d * 0.22, C.repisa); b.rotation.x = 0.35;
+          caja(g, wi - 0.04, 0.02, 0.012, 0, y + 0.06, d / 2 - 0.01, C.gola);
+          caja(g, 0.17, 0.08, 0.26, -wi / 4, y + 0.1, d * 0.2, C.zapato); caja(g, 0.17, 0.08, 0.26, wi / 4, y + 0.1, d * 0.2, C.zapato2);
+        }
+        break;
+      }
+      case "panelColgadores": {
+        const nGanchos = Math.max(2, Math.floor(h / 0.35));
+        for (let i = 0; i < nGanchos; i++) for (let j = 0; j < Math.max(1, Math.floor(wi / 0.18)); j++) {
+          const gx = -wi / 2 + (wi / Math.max(1, Math.floor(wi / 0.18))) * (j + 0.5);
+          caja(g, 0.02, 0.02, 0.05, gx, 0.35 + i * 0.3 < h - 0.1 ? 0.35 + i * 0.3 : h - 0.1, d / 2 - 0.03, C.tubo);
+        }
+        break;
+      }
+      case "bancaBaja": {
+        caja(g, wi, T * 1.5, d - 0.02, 0, 0.4, 0, C.repisa);
+        caja(g, 0.08, 0.4, 0.08, -wi / 2 + 0.06, 0.2, d / 2 - 0.08, C.carcasa); caja(g, 0.08, 0.4, 0.08, wi / 2 - 0.06, 0.2, d / 2 - 0.08, C.carcasa);
+        zapatos(g, wi, 0.4, d, 1);
         break;
       }
       case "maletero": {

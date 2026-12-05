@@ -67,3 +67,26 @@ describe("Closet: lo incluido en el metraje y los adicionales", () => {
     expect(abierto).not.toContain("Incluido en el metraje");
   });
 });
+
+describe("módulos nuevos del Portafolio (dic 2026)", async () => {
+  const { CATALOGO_CLOSET_POR_CLAVE, crearPlanCloset, agregarModulo } = await import("../shared/closetModulePlan");
+  const { extrasDesdePlan } = await import("../shared/closetExtras");
+  const claves = ["cajoneraColgadero", "cajoneraRepisasAbajo", "cajoneraBandeja", "torreMixta", "cubiculosCajones", "zapateroInclinado", "zapateroExtraible", "panelColgadores", "bancaBaja"];
+  it("están en el catálogo y se describen", () => {
+    for (const k of claves) {
+      const c = CATALOGO_CLOSET_POR_CLAVE[k];
+      expect(c, k).toBeTruthy();
+      expect(c.texto({ id: "x", key: k, ancho: c.ancho, params: {} }).length).toBeGreaterThan(5);
+    }
+  });
+  it("se agregan a una pared y cuentan cajones y zapateros adicionales", () => {
+    let p = crearPlanCloset("Lineal", { alto: 2.4, fondo: 0.6, largos: [6] });
+    for (const k of claves) p = agregarModulo(p, 0, k);
+    expect(p.paredes[0].modulos.map((m) => m.key)).toEqual(claves);
+    const e = extrasDesdePlan(p);
+    expect(e.cajon).toBeGreaterThan(0);
+    expect(e.zapatero).toBeUndefined();            // un zapatero inclinado queda dentro del sencillo incluido
+    expect(e.zapateroRiel).toBe(1);        // el extraíble es aparte
+    expect(e.cubiculos).toBe(1);
+  });
+});

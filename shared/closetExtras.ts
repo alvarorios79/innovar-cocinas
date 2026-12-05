@@ -37,17 +37,21 @@ export function extrasDesdePlan(plan: PlanCloset | null | undefined): Record<str
     pared.modulos.forEach((m) => {
       if (m.key === "cajonera") cajones += cuenta(m, "cajones", 4);
       if (m.key === "cajoneraRepisas") { cajones += cuenta(m, "cajones", 4); entrepanos += cuenta(m, "repisas", 3); }
+      if (m.key === "cajoneraColgadero" || m.key === "cajoneraBandeja") cajones += cuenta(m, "cajones", m.key === "cajoneraBandeja" ? 2 : 3);
+      if (m.key === "cajoneraRepisasAbajo") { cajones += cuenta(m, "cajones", 3); entrepanos += cuenta(m, "repisas", 3) + cuenta(m, "niveles", 1); }
+      if (m.key === "torreMixta") { cajones += cuenta(m, "cajones", 2); entrepanos += cuenta(m, "repisas", 4) + cuenta(m, "niveles", 1); }
+      if (m.key === "cubiculosCajones") cajones += cuenta(m, "cajones", 4);
       if (m.key === "entrepanos") entrepanos += cuenta(m, "repisas", 5);
       if (m.key === "torreRepisas") entrepanos += cuenta(m, "repisas", 7);
     });
     suma("cajon", Math.max(0, cajones - INCLUIDO_POR_PARED.cajones));
     suma("entrepano", Math.max(0, entrepanos - INCLUIDO_POR_PARED.entrepanos));
-    suma("zapatero", Math.max(0, n("zapatero") - INCLUIDO_POR_PARED.zapateroSencillo));
-    suma("zapateroRiel", n("zapateroRiel"));                                               // siempre aparte: no es lo mismo que el sencillo
+    suma("zapatero", Math.max(0, (n("zapatero") + n("zapateroInclinado")) - INCLUIDO_POR_PARED.zapateroSencillo));
+    suma("zapateroRiel", n("zapateroRiel") + n("zapateroExtraible"));                                               // siempre aparte: no es lo mismo que el sencillo
     suma("colgaderoDoble", Math.max(0, n("colgaderoDoble") - INCLUIDO_POR_PARED.dobleColgadero));
     suma("colgaderoSencillo", n("colgaderoSencillo") + n("colgaderoZapatos"));
     suma("maletero", Math.max(0, n("maletero") - INCLUIDO_POR_PARED.maletero));
-    suma("cubiculos", n("cubiculos"));
+    suma("cubiculos", n("cubiculos") + n("cubiculosCajones"));
     suma("estanteria", n("estanteriaAbierta"));
   });
   esquinasDeForma(plan.forma).forEach((_, k) => { if (plan.esquinas[k]?.resolucion === "esquinero") suma("esquinero", 1); });

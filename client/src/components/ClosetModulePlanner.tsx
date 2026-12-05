@@ -40,6 +40,14 @@ function DibujoModulo({ m, x, w, h }: { m: ModuloCloset; x: number; w: number; h
     case "colgaderoZapatos": linea(h * 0.2, "t1"); linea(h * 0.78, "z"); linea(h * 0.88, "z2"); break;
     case "cajonera": { const c = n("cajones", 4), hh = Math.min(h * 0.6, c * 34); for (let i = 0; i < c; i++) caja(h - hh + (i * hh) / c, hh / c, `c${i}`); break; }
     case "cajoneraRepisas": { const c = n("cajones", 4), r = n("repisas", 3), hh = h * 0.45; for (let i = 0; i < c; i++) caja(h - hh + (i * hh) / c, hh / c, `c${i}`); for (let i = 1; i <= r; i++) linea((h * 0.5 * i) / (r + 1) , `r${i}`); break; }
+    case "cajoneraColgadero": { const c = n("cajones", 3), hh = Math.min(h * 0.45, c * 30); for (let i = 0; i < c; i++) caja(h - hh + (i * hh) / c, hh / c, `c${i}`); linea(h * 0.2, "t1"); break; }
+    case "cajoneraRepisasAbajo": { const c = n("cajones", 3), r = n("repisas", 3), hh = h * 0.3; for (let i = 0; i < c; i++) caja(h * 0.62 - hh + (i * hh) / c, hh / c, `c${i}`); for (let i = 1; i <= r; i++) linea((h * 0.3 * i) / (r + 1), `r${i}`); linea(h * 0.78, "b"); break; }
+    case "cajoneraBandeja": { const c = n("cajones", 2), hh = Math.min(h * 0.3, c * 30); for (let i = 0; i < c; i++) caja(h - hh + (i * hh) / c, hh / c, `c${i}`); linea(h - hh - 4, "bd"); linea(h * 0.2, "t1"); break; }
+    case "torreMixta": { const c = n("cajones", 2), r = n("repisas", 4), hh = h * 0.28; for (let i = 0; i < c; i++) caja(h * 0.6 - hh + (i * hh) / c, hh / c, `c${i}`); for (let i = 1; i <= r; i++) linea((h * 0.3 * i) / (r + 1), `r${i}`); linea(h * 0.8, "b"); break; }
+    case "cubiculosCajones": { const col = n("columnas", 2), r = n("niveles", 3), c = n("cajones", 4), hh = h * 0.34; for (let i = 1; i < r; i++) linea(((h - hh) * i) / r, `r${i}`); for (let i = 1; i < col; i++) items.push(<line key={`v${i}`} x1={x + (w * i) / col} x2={x + (w * i) / col} y1={3} y2={h - hh} stroke={g} strokeWidth={1.2} />); for (let i = 0; i < c; i++) caja(h - hh + (Math.floor(i / col) * hh) / Math.ceil(c / col), hh / Math.ceil(c / col), `c${i}`); break; }
+    case "zapateroInclinado": case "zapateroExtraible": { const r = n("niveles", 7); for (let i = 1; i < r; i++) linea(h * 0.2 + ((h * 0.75) * i) / r, `r${i}`); break; }
+    case "panelColgadores": for (let i = 1; i < 6; i++) linea((h * i) / 6, `g${i}`); break;
+    case "bancaBaja": linea(h * 0.8, "bn"); break;
     case "torreRepisas": case "entrepanos": { const r = n("repisas", 6); for (let i = 1; i <= r; i++) linea((h * i) / (r + 1), `r${i}`); break; }
     case "estanteriaAbierta": { const r = n("niveles", 4); for (let i = 1; i < r; i++) linea((h * i) / r, `r${i}`); break; }
     case "zapatero": case "zapateroRiel": { const r = n("niveles", 6); for (let i = 1; i < r; i++) linea(h * 0.35 + ((h * 0.62) * i) / r, `r${i}`); break; }

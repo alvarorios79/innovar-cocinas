@@ -211,9 +211,9 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
       const tr = plan.tramos.map((x, t) => ({ x, t })).filter((o) => !o.x.isIsland);
       const forma = formaDe(config?.layout);
       const lista = tr.map((o) => ({ ancho: Math.round((o.x.length || 0) * 100) }));
-      const sepCm = Number(config?.fromLevantamiento?.medidas?._cocina_separacion) || SEPARACION_PARALELA_POR_DEFECTO;
+      const sepCm = Number(config?.fromLevantamiento?.medidas?._cocina_separacion) || (Number(config?.espacioSeparacionM) > 0 ? Number(config.espacioSeparacionM) * 100 : SEPARACION_PARALELA_POR_DEFECTO);
       const geo = geometriaParedes(forma, lista, sepCm);
-      const altoCm = Number(config?.fromLevantamiento?.medidas?._cocina_alto);
+      const altoCm = Number(config?.fromLevantamiento?.medidas?._cocina_alto) || (Number(config?.espacioAltoM) > 0 ? Number(config.espacioAltoM) * 100 : 0);
       const alto = altoCm > 100 ? altoCm / 100 : ALTO_DEF;
       const xs = geo.flatMap((g) => [g.x1, g.x2]), zs = geo.flatMap((g) => [g.z1, g.z2]);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;

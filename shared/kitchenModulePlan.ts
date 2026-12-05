@@ -103,7 +103,7 @@ export interface PlanModule {
   gap?: number;          // espacio libre (m) entre el elemento anterior y este módulo
 }
 // `isIsland` = bloque suelto (solo fila inferior). La barra es igual que la isla (isBar). `pos` = dónde está en la cocina (m) y cuánto gira (grados): es orientativo, para el dibujo 3D.
-export interface PlanTramo { name: string; length: number; isIsland?: boolean; isBar?: boolean; pos?: { x: number; z: number; rot: number }; upper: PlanModule[]; lower: PlanModule[] }
+export interface PlanTramo { name: string; length: number; /** true = el largo sale solo del metraje de la cotización; false/ausente en planes viejos = lo escribió una persona (no se toca) */ lengthAuto?: boolean; isIsland?: boolean; isBar?: boolean; pos?: { x: number; z: number; rot: number }; upper: PlanModule[]; lower: PlanModule[] }
 export interface PlanExtras { latSup: number; latInf: number; latNevera: number; puertaAlta: number; especiales: number; latIsla?: number; puertaElectro?: number; puertaNevera?: number }
 
 // Piezas extra con precio propio de pintura (Motor de Cotización → Puertas y Tapas). La clave es el campo de `extras`.
@@ -167,14 +167,23 @@ export function normalizePlan(raw: any, config: any): ModulePlan {
   const names = layoutTramoNames(config?.layout);
   const wantIsland = !!(config?.island?.enabled && (config.island.meters || 0) > 0);
   const wantBar = !!(config?.bar?.enabled && (config.bar.meters || 0) > 0);
+  // Largo de cada pared en cotización directa:
+  //  · Cocina de UNA pared: sigue al metraje de la cotización mientras nadie lo escriba a mano.
+  //  · L, U y paralela: NO se inventa ningún reparto. Cada pared lleva el largo REAL que escribe la persona (en «Metraje» o en el plano);
+  //    mientras no se escriba queda en 0. Madera = suma de los anchos completos de las paredes (la esquina cuenta en las dos).
+  // Los planes viejos (sin marca) no se tocan.
+  const metraje = round2(config?.independentMeters ? (config?.lowerMeters || config?.upperMeters || 0) : (config?.totalMeters || 0));
+  const unaPared = names.length === 1;
   const tramos: PlanTramo[] = names.map((name, i) => {
     const prev = base.tramos?.[i] && !base.tramos[i].isIsland ? base.tramos[i] : undefined;
-    const defaultLen = i === 0 && names.length === 1
-      ? ((config?.independentMeters && config?.lowerMeters) ? config.lowerMeters : (config?.totalMeters || 0))
-      : 0;
-    return prev
-      ? { ...prev, name }
-      : { name, length: round2(defaultLen), upper: [], lower: [] };
+    if (!unaPared) {
+      if (!prev) return { name, length: 0, upper: [], lower: [] };
+      // Si la pared venía de una cocina de una sola pared (largo automático), no se arrastra ese largo a una L/U/paralela
+      if (prev.lengthAuto === true) { const { lengthAuto: _a, ...resto } = prev; return { ...resto, name, length: 0 }; }
+      return { ...prev, name };
+    }
+    if (prev && prev.lengthAuto !== true) return { ...prev, name };
+    return prev ? { ...prev, name, length: metraje, lengthAuto: true } : { name, length: metraje, lengthAuto: true, upper: [], lower: [] };
   });
   if (wantIsland) {
     const prevI = (base.tramos || []).find(t => t.isIsland && !t.isBar);

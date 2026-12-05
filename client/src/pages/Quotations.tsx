@@ -10,7 +10,7 @@ import { TVCenterConfigurator, TVCenterConfig } from "@/components/TVCenterConfi
 import type { KitchenConfig } from "@/components/kitchenTypes";
 import { DESCRIPTIVE_UPPER_MODULES, DESCRIPTIVE_LOWER_MODULES } from "@/components/kitchenTypes";
 import { CountertopConfigurator, CountertopConfig, defaultCountertopConfig } from "@/components/CountertopConfigurator";
-import { cocinaDeLevantamiento } from "@shared/cocinaParedes";
+import { cocinaDeLevantamiento, esquinasDeForma, FONDO_INFERIOR_CM } from "@shared/cocinaParedes";
 import { componentesMarcados } from "@shared/closetComponentes";
 import { conservarDescripcionBano } from "@shared/banoPrecios";
 import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLoad";
@@ -55,7 +55,7 @@ import { ReportExportButtons } from "@/components/ReportExportButtons";
 import { buildQuotationsListReport } from "@shared/businessReports";
 import { KitchenModulePlanner } from "@/components/KitchenModulePlanner";
 import { PlanoCocinaLectura } from "@/components/PlanoCocinaLectura";
-import { descriptiveFromPlan, computePlan, kitchenModulesFromPlan, ventanasDeLevantamiento, EXTRA_PAINT } from "@shared/kitchenModulePlan";
+import { descriptiveFromPlan, computePlan, normalizePlan, round2, kitchenModulesFromPlan, ventanasDeLevantamiento, EXTRA_PAINT } from "@shared/kitchenModulePlan";
 
 
 import { confirmAction } from "@/lib/confirm";
@@ -337,6 +337,17 @@ function migrarTransporteAntiguo(items: any[]): any[] {
     const amount = itemT + legT;
     return { ...it, [it.itemType === "closet" ? "closetConfig" : "doorConfig"]: { ...cfg, subtotal, includeTransport: false }, includesFixedCosts: true, fixedCostsAmount: amount, totalPrice: subtotal * qty + amount };
   });
+}
+
+/** Largo total de las paredes de una cocina en L, U o paralela (m); 0 si no se ha escrito ninguna */
+function sumaParedesCocina(kc: any): number {
+  if (!kc) return 0;
+  return round2(normalizePlan(kc.modulePlan, kc).tramos.filter((t) => !t.isIsland).reduce((a, t) => a + (t.length || 0), 0));
+}
+/** Metraje calculado por las paredes (cotización directa nueva en L/U/paralela con paredes escritas): el campo de metraje queda bloqueado */
+function metrajeBloqueadoPorParedes(kc: any): boolean {
+  return !!kc && kc.metrajePorParedes === true && ['L', 'U', 'paralela'].includes(kc.layout || '') && !kc.fromLevantamiento
+    && !['frente_pll', 'puertas_tapas', 'solo_acabados'].includes(kc.shape || '') && sumaParedesCocina(kc) > 0;
 }
 
 export default function Quotations() {
@@ -1434,6 +1445,28 @@ export default function Quotations() {
       current[fields[fields.length - 1]] = fieldValue;
     }
 
+    // Descuento de esquina del MESÓN (solo L y U; la madera se cobra plena). Cotización directa nueva: se pone solo según la forma (0,60 m por esquina).
+    // Las cotizaciones que ya existían NO se tocan, ni las que vienen de un levantamiento (traen su propio valor). Si se escribe a mano, queda fijo.
+    if (field === 'layout' && !(config as any).fromLevantamiento) {
+      if ((config as any).cornerAuto === undefined && !editingQuotation) (config as any).cornerAuto = true;
+      if ((config as any).cornerAuto === true) {
+        const lay = String(value || "");
+        const nEsq = esquinasDeForma(lay === "L" ? "L" : lay === "U" ? "U" : undefined).length;
+        (config as any).cornerDiscountMeters = Math.round(nEsq * FONDO_INFERIOR_CM) / 100;
+      }
+    }
+    if (field === 'cornerDiscountMeters') (config as any).cornerAuto = false;
+    // Cotización directa NUEVA en L/U/paralela: el metraje sale de la suma de las paredes (una sola fuente de verdad; las cotizaciones viejas no se tocan)
+    if (field === 'layout' && !(config as any).fromLevantamiento && (config as any).metrajePorParedes === undefined && !editingQuotation) (config as any).metrajePorParedes = true;
+    if ((config as any).metrajePorParedes === true && ['L', 'U', 'paralela'].includes((config as any).layout || '') && !(config as any).fromLevantamiento
+      && !['frente_pll', 'puertas_tapas', 'solo_acabados'].includes((config as any).shape || '')) {
+      const suma = sumaParedesCocina(config);
+      if (suma > 0) {
+        if (config.independentMeters) { config.lowerMeters = suma; config.totalMeters = round2(suma + (config.upperMeters || 0)); }
+        else config.totalMeters = suma;
+      }
+    }
+
     // Con el plano de módulos activo, "Muebles que lleva la cocina" (descripción) se arma solo desde el plano
     const planNuevo = field === 'modulePlan' ? value : (field === '__multi' ? value?.modulePlan : undefined);
     if (planNuevo?.enabled) {
@@ -2269,7 +2302,7 @@ export default function Quotations() {
     });
 
     // Distribución de la cocina en 3D: fotos del plano para el PDF (última hoja) y para el diseñador. Si algo falla, la cotización se guarda igual.
-    const hashPlano = (c: any) => { const t = JSON.stringify([c?.modulePlan?.tramos, c?.layout, c?.island?.meters, c?.bar?.meters, c?.modulePlan?.specialTramo, c?.specialModules]); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
+    const hashPlano = (c: any) => { const t = JSON.stringify([c?.modulePlan?.tramos, c?.layout, c?.island?.meters, c?.bar?.meters, c?.modulePlan?.specialTramo, c?.specialModules, c?.espacioAltoM, c?.espacioSeparacionM]); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
     for (let i = 0; i < itemsWithDescriptions.length; i++) {
       const it: any = itemsWithDescriptions[i];
       if (it.itemType !== "cocina" || !it.kitchenConfig?.modulePlan?.enabled) continue;
@@ -3032,8 +3065,12 @@ export default function Quotations() {
                                 value={item.kitchenConfig?.totalMeters || ""}
                                 onChange={(e) => updateKitchenConfig(index, "totalMeters", parseFloat(e.target.value) || 0)}
                                 placeholder="Ej: 5.00"
-                                className="bg-card border-[rgba(106,207,199,0.18)] hover:border-orange-500/40 transition-colors"
+                                readOnly={metrajeBloqueadoPorParedes(item.kitchenConfig)}
+                                className={`bg-card border-[rgba(106,207,199,0.18)] hover:border-orange-500/40 transition-colors ${metrajeBloqueadoPorParedes(item.kitchenConfig) ? "opacity-70 cursor-not-allowed" : ""}`}
                               />
+                              {metrajeBloqueadoPorParedes(item.kitchenConfig) && (
+                                <p className="text-[11px] text-primary/80">Calculado con la suma de las paredes. Para cambiarlo, corrige el largo de la pared abajo.</p>
+                              )}
                             </div>
                             ) : (
                             <div className="grid grid-cols-2 gap-4">
@@ -3048,8 +3085,12 @@ export default function Quotations() {
                                   value={item.kitchenConfig?.lowerMeters ?? ""}
                                   onChange={(e) => updateKitchenConfig(index, "lowerMeters", parseFloat(e.target.value) || 0)}
                                   placeholder="Ej: 1.80"
-                                  className="bg-card border-[rgba(106,207,199,0.18)] hover:border-orange-500/40 transition-colors"
+                                  readOnly={metrajeBloqueadoPorParedes(item.kitchenConfig)}
+                                  className={`bg-card border-[rgba(106,207,199,0.18)] hover:border-orange-500/40 transition-colors ${metrajeBloqueadoPorParedes(item.kitchenConfig) ? "opacity-70 cursor-not-allowed" : ""}`}
                                 />
+                                {metrajeBloqueadoPorParedes(item.kitchenConfig) && (
+                                  <p className="text-[11px] text-primary/80">Suma de las paredes. Para cambiarlo, corrige el largo de la pared.</p>
+                                )}
                               </div>
                               <div className="space-y-2">
                                 <Label className="text-sm font-medium text-white/60 flex items-center gap-2">
@@ -3068,6 +3109,42 @@ export default function Quotations() {
                             </div>
                             )
                             )}
+
+                            {/* Largo REAL de cada pared (L, U y paralela): lo que se escribe aquí es lo que dibuja el 3D y suma el metraje de madera */}
+                            {['L', 'U', 'paralela'].includes(item.kitchenConfig?.layout || '') && !(item.kitchenConfig as any)?.fromLevantamiento
+                              && !['frente_pll', 'puertas_tapas', 'solo_acabados'].includes(item.kitchenConfig?.shape || '') && (() => {
+                              const kc: any = item.kitchenConfig;
+                              const paredes = normalizePlan(kc?.modulePlan, kc).tramos.filter((t) => !t.isIsland);
+                              const suma = round2(paredes.reduce((a, t) => a + (t.length || 0), 0));
+                              const cambiarPared = (i: number, v: number) => {
+                                const plan: any = normalizePlan(kc?.modulePlan, kc);
+                                plan.tramos[i].length = Math.max(0, round2(v));
+                                plan.tramos[i].lengthAuto = false;
+                                updateKitchenConfig(index, "modulePlan", plan);   // el metraje se recalcula solo con la suma de las paredes
+                              };
+                              return (
+                                <div className="bg-card rounded-lg p-3 sm:p-4 border border-[rgba(106,207,199,0.12)] space-y-2">
+                                  <Label className="text-sm font-medium text-white/60 flex items-center gap-2"><Ruler className="h-4 w-4" />Largo de cada pared (m)</Label>
+                                  <div className={`grid gap-3 ${paredes.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+                                    {paredes.map((t, i) => (
+                                      <div key={i} className="space-y-1">
+                                        <Label className="text-xs text-white/50">{t.name}</Label>
+                                        <NumberField
+                                          type="number" step="0.01" value={t.length || ""} placeholder="Ej: 3.60"
+                                          onChange={(e) => cambiarPared(i, parseFloat(e.target.value) || 0)}
+                                          className="bg-card border-[rgba(106,207,199,0.18)] hover:border-orange-500/40 transition-colors"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <p className="text-[11px] text-white/45">
+                                    {suma > 0
+                                      ? <>Suma de las paredes: <b className="text-white/80">{suma.toFixed(2)} m</b> = metraje de madera (la esquina cuenta completa en las dos paredes). El 3D dibuja cada pared con su medida.</>
+                                      : "Escribe el largo real de cada pared: el metraje de madera es la suma y el 3D dibuja la cocina con esas medidas."}
+                                  </p>
+                                </div>
+                              );
+                            })()}
 
                             {/* Checkbox módulo superior para Frente PLL */}
                             {item.kitchenConfig?.shape === 'frente_pll' && (
@@ -3389,6 +3466,8 @@ export default function Quotations() {
                                 onSpecialToggle={(key, on) => updateKitchenConfig(index, `specialModules.${key}`, on)}
                                 onPlanSpecial={(plan, key, on) => updateKitchenConfig(index, "__multi", { modulePlan: plan, [`specialModules.${key}`]: on })}
                                 onRestaurar={(plan, especiales) => updateKitchenConfig(index, "__multi", { modulePlan: plan, specialModules: especiales })}
+                                onMetraje={(m) => updateKitchenConfig(index, item.kitchenConfig?.independentMeters ? "lowerMeters" : "totalMeters", m)}
+                                onEspacio={(campo, m) => updateKitchenConfig(index, campo, m)}
                                 capturaRef={capturaDe(String(item._id))}
                               />
                             )}
@@ -3702,6 +3781,23 @@ export default function Quotations() {
                                     </SelectContent>
                                   </Select>
                                 </div>
+                                {(["L", "U"].includes(item.kitchenConfig?.layout || "") || Number((item.kitchenConfig as any)?.cornerDiscountMeters) > 0) && (
+                                  <div>
+                                    <Label>Descuento de esquina del mesón (m)</Label>
+                                    <NumberField
+                                      type="number"
+                                      step="0.05"
+                                      value={(item.kitchenConfig as any)?.cornerDiscountMeters ?? ""}
+                                      onChange={(e) => updateKitchenConfig(index, "cornerDiscountMeters", Math.max(0, parseFloat(e.target.value) || 0))}
+                                      placeholder="0.60"
+                                      className="bg-card border-[rgba(106,207,199,0.18)]"
+                                    />
+                                    <p className="text-[11px] text-white/45 mt-1">
+                                      {(item.kitchenConfig as any)?.cornerAuto === true ? "Automático: 0,60 m por cada esquina de la forma (fondo del mueble inferior). " : ""}
+                                      Solo se resta del mesón; la madera se cobra con el ancho completo de las paredes. Si lo escribes tú, queda fijo.
+                                    </p>
+                                  </div>
+                                )}
                               </div>
                               {/* Salpicadero alto + laterales del salpicadero */}
                               {item.kitchenConfig?.countertop.type && (

@@ -26,6 +26,10 @@ interface Props {
   onRestaurar?: (plan: ModulePlan, especiales: Record<string, boolean>) => void;
   /** La cotización pide aquí las fotos del 3D (iso, arriba, frente) al guardar: van al PDF y al proyecto (Diseño). Devuelve [] si el 3D no está a la vista. */
   capturaRef?: { current: null | (() => string[]) };
+  /** Cambia el metraje de la cotización (botón «Usar la suma de las paredes como metraje»). Solo en cotización directa. */
+  onMetraje?: (metros: number) => void;
+  /** Cambia un dato del espacio (altura, separación de la paralela) en la configuración de la cocina */
+  onEspacio?: (campo: "espacioAltoM" | "espacioSeparacionM", metros: number) => void;
 }
 
 const m2 = (n: number) => (Number(n) || 0).toFixed(2);
@@ -114,7 +118,7 @@ function MedidaCampo({ valor, onCambio, className, cero }: { valor: number; onCa
   );
 }
 
-export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlanSpecial, onRestaurar, capturaRef }: Props) {
+export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlanSpecial, onRestaurar, capturaRef, onMetraje, onEspacio }: Props) {
   const visor3d = useRef<PlanoModulos3DRef>(null);
   const plan = useMemo(() => normalizePlan(config?.modulePlan, config), [config]);
   const result = useMemo(() => computePlan(plan, config), [plan, config]);
@@ -742,13 +746,48 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
             )}
           </div>
 
+          {!config?.fromLevantamiento && (() => {
+            const paredes = plan.tramos.filter(x => !x.isIsland);
+            const suma = round2(paredes.reduce((a, x) => a + (x.length || 0), 0));
+            const metraje = round2(config?.independentMeters ? (config?.lowerMeters || config?.upperMeters || 0) : (config?.totalMeters || 0));
+            const coincide = Math.abs(suma - metraje) < 0.005;
+            const esp = (campo: "espacioAltoM" | "espacioSeparacionM", titulo: string, def: number) => (
+              <label className="flex items-center gap-1 text-xs text-white/60">{titulo}
+                <MedidaCampo valor={Number(config?.[campo]) || 0} onCambio={(v) => onEspacio?.(campo, v)}
+                  className="w-14 bg-transparent border-b border-white/30 text-right font-mono text-white focus:outline-none" /> m
+                <span className="text-white/30">(si lo dejas vacío: {m2(def)})</span>
+              </label>
+            );
+            return (
+              <div className="rounded-lg border border-white/10 p-3 space-y-2 bg-black/10">
+                <p className={`text-xs ${coincide ? "text-emerald-300/90" : "text-amber-300"}`}>
+                  Paredes {m2(suma)} m / Metraje de la cotización {m2(metraje)} m {coincide ? "✓" : "· no coinciden"}
+                </p>
+                <p className="text-[11px] text-white/40">
+                  El metraje de madera es la suma de los anchos completos de las paredes (la esquina cuenta en las dos). Cada pared lleva el largo real que escribiste;
+                  puedes corregirlo aquí o en «Largo de cada pared».
+                </p>
+                {suma === 0 && paredes.length > 1 && <p className="text-xs text-amber-300">Escribe el largo de cada pared para que el 3D dibuje la cocina con sus medidas reales.</p>}
+                {!coincide && onMetraje && suma > 0 && (
+                  <button type="button" className="rounded bg-white/10 hover:bg-white/20 px-2 py-1 text-[11px] text-white/80" onClick={() => onMetraje(suma)}>
+                    Usar la suma de las paredes ({m2(suma)} m) como metraje
+                  </button>
+                )}
+                <div className="flex flex-wrap gap-4 pt-1">
+                  {esp("espacioAltoM", "Altura del espacio", 2.4)}
+                  {config?.layout === "paralela" && esp("espacioSeparacionM", "Separación entre las dos paredes", 2.4)}
+                </div>
+              </div>
+            );
+          })()}
+
           {plan.tramos.map((tr, t) => (
             <div key={t} className="rounded-lg border border-white/10 p-3 space-y-3 bg-black/10">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm font-semibold text-white/85">{tr.name}</span>
                 <label className="flex items-center gap-1 text-xs text-white/60">
                   Largo
-                  <MedidaCampo valor={tr.length || 0} onCambio={(v) => edit(p => { p.tramos[t].length = v; })}
+                  <MedidaCampo valor={tr.length || 0} onCambio={(v) => edit(p => { p.tramos[t].length = v; p.tramos[t].lengthAuto = false; })}
                     className="w-16 bg-transparent border-b border-white/30 text-right font-mono text-white focus:outline-none" />
                   m
                 </label>

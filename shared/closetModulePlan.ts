@@ -259,3 +259,68 @@ export function esquemaCloset(plan: PlanCloset | null | undefined): EsquemaClose
     }),
   };
 }
+
+// ── Colocación de los módulos en cada pared (la usan el dibujo 3D, la vista de frente y las pruebas: una sola fuente de verdad) ──────────────
+export interface ColocadoCloset {
+  tipo: "mod" | "esquinero";
+  id: string; key: string;
+  x0: number;                // metros desde el inicio de la pared
+  ancho: number;
+  params: Partial<Record<ParamKey, number>>;
+  esquina?: number;          // índice de la esquina (solo esquineros)
+  brazo?: "a" | "b";         // esquinero: el brazo que cae en esta pared (a = al final de la pared, b = al inicio)
+}
+/** Dónde queda cada módulo (y el brazo de cada esquinero) en la pared `i`, de izquierda a derecha. */
+export function distribucionPared(plan: PlanCloset, i: number): { ini: number; fin: number; largo: number; items: ColocadoCloset[]; libre: number } {
+  const pared = plan.paredes[i];
+  const r = resumenPared(plan, i);
+  const items: ColocadoCloset[] = [];
+  esquinasDeForma(plan.forma).forEach(([a, b], k) => {
+    const e = plan.esquinas[k];
+    if (!e || e.resolucion !== "esquinero" || !e.modulo) return;
+    if (b === i) items.push({ tipo: "esquinero", id: e.modulo.id, key: e.modulo.key, x0: 0, ancho: e.lado, params: e.modulo.params || {}, esquina: k, brazo: "b" });
+    if (a === i) items.push({ tipo: "esquinero", id: e.modulo.id, key: e.modulo.key, x0: round2(pared.largo - e.lado), ancho: e.lado, params: e.modulo.params || {}, esquina: k, brazo: "a" });
+  });
+  let x = r.ini;
+  pared.modulos.forEach((m) => { items.push({ tipo: "mod", id: m.id, key: m.key, x0: round2(x), ancho: m.ancho, params: m.params || {} }); x += m.ancho; });
+  return { ini: r.ini, fin: r.fin, largo: pared.largo, items: items.sort((p, q) => p.x0 - q.x0), libre: r.libre };
+}
+
+/** En qué lugar de la lista de la pared cae un módulo soltado con su centro en `s` metros (sin contar el propio módulo si `excluirId`). */
+export function indiceEnPared(plan: PlanCloset, pared: number, s: number, excluirId?: string): number {
+  const r = resumenPared(plan, pared);
+  let x = r.ini, n = 0;
+  for (const m of plan.paredes[pared]?.modulos || []) {
+    if (m.id === excluirId) continue;
+    if (x + m.ancho / 2 < s) n++;
+    x += m.ancho;
+  }
+  return n;
+}
+
+/** Pasa un módulo a otro lugar (de su misma pared o de otra). `indice` = posición en la lista de destino. Los módulos siempre quedan pegados. */
+export function moverModuloA(plan: PlanCloset, dePared: number, id: string, aPared: number, indice: number): PlanCloset {
+  const p2 = clonar(plan);
+  const origen = p2.paredes[dePared]?.modulos, destino = p2.paredes[aPared]?.modulos;
+  if (!origen || !destino) return plan;
+  const i = origen.findIndex((m) => m.id === id);
+  if (i < 0) return plan;
+  const [mod] = origen.splice(i, 1);
+  destino.splice(Math.max(0, Math.min(destino.length, Math.round(indice))), 0, mod);
+  return p2;
+}
+
+/** Ventanas, puertas y obstáculos en METROS (los usa el dibujo 3D). El levantamiento los guarda en cm. */
+export interface AberturaClosetM { pared: number; tipo: string; desde: number; ancho: number; alto: number; antepecho: number }
+const ABERTURA_DEF: Record<string, { ancho: number; alto: number; antepecho: number }> = {
+  ventana: { ancho: 120, alto: 120, antepecho: 100 }, puerta: { ancho: 90, alto: 210, antepecho: 0 },
+  columna: { ancho: 30, alto: 240, antepecho: 0 }, viga: { ancho: 60, alto: 30, antepecho: 210 },
+  desnivel: { ancho: 60, alto: 15, antepecho: 0 }, otro: { ancho: 40, alto: 100, antepecho: 0 },
+};
+export function aberturasEnMetros(lista: Array<{ pared?: number; tipo?: string; desde?: number; ancho?: number; alto?: number; antepecho?: number }> | null | undefined): AberturaClosetM[] {
+  return (lista || []).filter((a) => a && a.tipo).map((a) => {
+    const d = ABERTURA_DEF[a.tipo as string] || ABERTURA_DEF.otro;
+    const cmOr = (v: any, def: number) => (Number(v) > 0 ? Number(v) : def);
+    return { pared: Math.max(0, Number(a.pared) || 0), tipo: String(a.tipo), desde: round2((Number(a.desde) || 0) / 100), ancho: round2(cmOr(a.ancho, d.ancho) / 100), alto: round2(cmOr(a.alto, d.alto) / 100), antepecho: round2((Number(a.antepecho) >= 0 && a.antepecho !== undefined ? Number(a.antepecho) : d.antepecho) / 100) };
+  });
+}

@@ -164,6 +164,26 @@ export function drawClosetPages(doc: any, closets: Array<EsquemaCloset & { title
     need(40);
     doc.fontSize(9).fillColor(DARK).font("Helvetica-Bold").text(`${c.title} — closet ${c.forma}`, ML, Y, { width: CW, lineBreak: false });
     Y += 14;
+    // Dibujo 3D del closet (el mismo que ve el equipo en la cotización): una vista grande y las otras dos al lado
+    const im3d: any[] = (c as any).imagenes3d || [];
+    if (im3d.length) {
+      const [iso, ...otras] = im3d;
+      const hGrande = Math.min(250, CW / 1.5);
+      need(hGrande + 6);
+      try { doc.image(iso, ML, Y, { fit: [CW, hGrande], align: "center" }); } catch (e) { console.error("[pdf] imagen 3D closet:", e); }
+      doc.rect(ML, Y, CW, hGrande).lineWidth(0.4).strokeColor(BORDER).stroke();
+      Y += hGrande + 6;
+      if (otras.length) {
+        const wC = (CW - 8) / Math.min(2, otras.length), hC = Math.min(wC / 1.5, 125);
+        need(hC + 6);
+        otras.slice(0, 2).forEach((im: any, k: number) => {
+          const x = ML + k * (wC + 8);
+          try { doc.image(im, x, Y, { fit: [wC, hC], align: "center" }); } catch (e) { console.error("[pdf] imagen 3D closet:", e); }
+          doc.rect(x, Y, wC, hC).lineWidth(0.4).strokeColor(BORDER).stroke();
+        });
+        Y += hC + 8;
+      }
+    }
     c.paredes.filter((p) => p.modulos.length).forEach((p) => {
       const s = Math.min(78, (CW - 6) / Math.max(p.largo, 1), 150 / Math.max(c.alto, 1));
       const H = c.alto * s;

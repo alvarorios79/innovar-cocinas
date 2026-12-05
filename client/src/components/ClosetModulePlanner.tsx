@@ -1,4 +1,4 @@
-import { Fragment, type ReactElement } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type MutableRefObject, type ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,8 +7,11 @@ import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { InputM, fm } from "@/components/InputMetros";
 import {
   CATALOGO_CLOSET, CATALOGO_CLOSET_POR_CLAVE, crearPlanCloset, normalizarPlanCloset, agregarModulo, quitarModulo, moverModulo, setAnchoModulo,
-  setParamModulo, setLargoPared, setEsquina, resumenPared, esFormaCloset, type PlanCloset, type ModuloCloset, type ResolucionEsquina, type FormaCloset,
+  setParamModulo, setLargoPared, setEsquina, resumenPared, esFormaCloset, type PlanCloset, type ModuloCloset, type ResolucionEsquina, type FormaCloset, type AberturaClosetM,
 } from "@shared/closetModulePlan";
+import type { PlanoCloset3DRef, SelCloset } from "./PlanoCloset3D";
+
+const PlanoCloset3D = lazy(() => import("./PlanoCloset3D"));
 import { esquinasDeForma } from "@shared/cocinaParedes";
 
 // Distribución del closet por módulos: forma (línea, L, U, paralelo), paredes, módulos de piso a techo y esquinas.
@@ -80,7 +83,24 @@ function VistaPared({ plan, i }: { plan: PlanCloset; i: number }) {
   );
 }
 
-export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan: PlanCloset | null | undefined; alto: number; anchoTotal: number; onChange: (p: PlanCloset | null) => void }) {
+export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType, espejo, aberturas, capturaRef }: {
+  plan: PlanCloset | null | undefined; alto: number; anchoTotal: number; onChange: (p: PlanCloset | null) => void;
+  doorType?: "corredizas" | "batientes" | "abierto"; espejo?: boolean; aberturas?: AberturaClosetM[];
+  /** Se llena con la función que toma las fotos del 3D (para el PDF); la cotización la llama al guardar */
+  capturaRef?: MutableRefObject<null | (() => string[])>;
+}) {
+  const visor = useRef<PlanoCloset3DRef>(null);
+  const [sel, setSel] = useState<SelCloset>(null);
+  const [activa, setActiva] = useState(0);
+  const [falla3d, setFalla3d] = useState(false);   // si el navegador no puede dibujar en 3D, solo queda la lista
+  useEffect(() => {
+    if (!capturaRef) return;
+    capturaRef.current = () => (["iso", "frente", "arriba"] as const).map((v, k) => visor.current?.capturar(v, k === 0) || "").filter(Boolean);
+    return () => { capturaRef.current = null; };
+  });
+  // Al tocar un módulo en el 3D su tarjeta se resalta y la lista se desplaza hasta ella
+  const selId = sel && "id" in sel ? sel.id : null;
+  useEffect(() => { if (selId) document.getElementById(`closet-mod-${selId}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [selId]);
   if (!plan || plan.enabled === false) {
     return (
       <div className="bg-white/[0.03] p-4 rounded-lg border border-[rgba(106,207,199,0.12)]">
@@ -97,16 +117,8 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan
   const set = (p: PlanCloset) => onChange(p);
   const esq = esquinasDeForma(plan.forma);
   const sumaParedes = plan.paredes.reduce((s, p) => s + p.largo, 0);
-  return (
-    <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/25 space-y-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h5 className="font-semibold text-blue-300">Distribución por módulos</h5>
-          <p className="text-xs text-blue-300/80">Orientativa: no cambia el precio. Sale en la descripción y en la hoja «Distribución del closet» del PDF.</p>
-        </div>
-        <Button type="button" variant="ghost" size="sm" className="text-white/60" onClick={() => onChange(null)}>Quitar distribución</Button>
-      </div>
-
+  const contenido = (
+    <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div>
           <Label className="text-xs text-white/70 block mb-1">Forma</Label>
@@ -136,7 +148,7 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan
           <Fragment key={pared.nombre}>
             {/* Esquina que llega a esta pared (solo antes de la pared B/C) */}
             {esq.map(([a, b], k) => b === i && (
-              <div key={`e${k}`} className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 space-y-2">
+              <div key={`e${k}`} className={`rounded-lg border p-3 space-y-2 ${sel && "e" in sel && sel.e === k ? "border-cyan-300 ring-2 ring-cyan-300/60 bg-amber-400/5" : "border-amber-400/30 bg-amber-400/5"}`} onClick={() => setSel({ e: k })}>
                 <p className="text-sm font-semibold text-amber-200">Esquina entre {plan.paredes[a].nombre} y {pared.nombre}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   {RESOLUCION.map((o) => (
@@ -158,9 +170,9 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan
               </div>
             ))}
 
-            <div className="space-y-2">
+            <div className={`space-y-2 rounded-lg ${activa === i ? "ring-1 ring-primary/50 p-2 -m-2" : ""}`} onClick={() => setActiva(i)}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h6 className="font-semibold text-white/90">{pared.nombre}</h6>
+                <h6 className="font-semibold text-white/90">{pared.nombre}{activa === i && <span className="ml-2 text-[10px] font-normal text-primary">pared elegida</span>}</h6>
                 <div className="flex items-center gap-2">
                   <Label className="text-xs text-white/70">Largo de la pared (m):</Label>
                   <InputM valorCm={Math.round(pared.largo * 100)} onCm={(cm) => cm && set(setLargoPared(plan, i, cm / 100))} className="h-8 w-24 bg-card" />
@@ -176,7 +188,8 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan
               {pared.modulos.map((mod, j) => {
                 const cat = CATALOGO_CLOSET_POR_CLAVE[mod.key];
                 return (
-                  <div key={mod.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-card p-2">
+                  <div key={mod.id} id={`closet-mod-${mod.id}`} onClick={() => { setSel({ p: i, id: mod.id }); setActiva(i); }} className={`flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 ${selId === mod.id ? "border-cyan-300 ring-2 ring-cyan-300/60" : "border-white/10"}`}>
+                    {selId === mod.id && <span className="text-[10px] font-bold text-cyan-300 w-full -mb-1">SELECCIONADO</span>}
                     <span className="text-sm text-white/90 min-w-[150px] flex-1">{cat.label}</span>
                     <div className="flex items-center gap-1"><span className="text-[11px] text-white/50">Ancho (m)</span>
                       <InputM valorCm={Math.round(mod.ancho * 100)} onCm={(cm) => cm && set(setAnchoModulo(plan, i, mod.id, cm / 100))} className="h-8 w-20" /></div>
@@ -202,6 +215,26 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange }: { plan
           </Fragment>
         );
       })}
+    </div>
+  );
+  const hayModulos = plan.paredes.some((p) => p.modulos.length > 0) || plan.esquinas.some((e) => e.resolucion === "esquinero");
+  return (
+    <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/25 space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h5 className="font-semibold text-blue-300">Distribución por módulos</h5>
+          <p className="text-xs text-blue-300/80">Orientativa: no cambia el precio. Sale en la descripción y en la hoja «Distribución del closet» del PDF, con el dibujo 3D.</p>
+        </div>
+        <Button type="button" variant="ghost" size="sm" className="text-white/60" onClick={() => onChange(null)}>Quitar distribución</Button>
+      </div>
+      {!falla3d && (
+        <Suspense fallback={<div className="h-[320px] rounded-lg bg-black/20 border border-white/10 flex items-center justify-center text-xs text-gray-400">Cargando vista 3D…</div>}>
+          <PlanoCloset3D ref={visor} plan={plan} aberturas={aberturas} doorType={doorType} espejo={espejo} sel={sel} onSelect={(x) => { setSel(x); if (x && "p" in x) setActiva(x.p); }}
+            onEdit={(fn) => set(fn(plan))} activa={activa} onPickPared={setActiva} panel={contenido} onFalla={() => setFalla3d(true)} altura={420} />
+        </Suspense>
+      )}
+      {!hayModulos && <p className="text-xs text-amber-200/90">Agregue módulos a cada pared con la lista de abajo; el 3D los dibuja al instante.</p>}
+      {contenido}
     </div>
   );
 }

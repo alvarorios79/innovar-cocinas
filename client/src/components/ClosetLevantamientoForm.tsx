@@ -1,6 +1,10 @@
+import { lazy, Suspense, useMemo, useState } from "react";
 import { InputM, fm } from "@/components/InputMetros";
 import { FORMAS_COCINA, nombresParedes, esquinasDeForma } from "@shared/cocinaParedes";
-import { FRENTES_CLOSET, TIPOS_ABERTURA, ACCESORIOS_LEVANTAMIENTO, type UnidadClosetRaw, type AberturaCloset } from "@shared/closetLevantamiento";
+import { FRENTES_CLOSET, TIPOS_ABERTURA, ACCESORIOS_LEVANTAMIENTO, closetDeUnidad, planClosetDeLevantamiento, type UnidadClosetRaw, type AberturaCloset } from "@shared/closetLevantamiento";
+import { aberturasEnMetros } from "@shared/closetModulePlan";
+
+const PlanoCloset3D = lazy(() => import("./PlanoCloset3D"));
 
 // Levantamiento de UN closet / vestier en la visita (medidas en metros en pantalla, guardadas en cm). Es el equivalente de la pantalla de las cocinas:
 // forma, largo y alto de cada pared, esquinas, ventanas/puertas/obstáculos, qué va a guardar el cliente y los accesorios.
@@ -30,6 +34,9 @@ export function ClosetLevantamientoForm({ unit, onPatch }: { unit: UnidadClosetR
     onPatch(conLegacy({ paredes: ps }));
   };
   const aberturas: AberturaCloset[] = unit.aberturas || [];
+  // El mismo dibujo 3D que se verá en la cotización (solo para mirar): las paredes con sus medidas, las esquinas y las ventanas/obstáculos
+  const [sin3D, setSin3D] = useState(false);
+  const plan3D = useMemo(() => { const c = closetDeUnidad(unit); return c ? { plan: planClosetDeLevantamiento(c), frente: c.frente } : null; }, [unit]);
   const setAbertura = (i: number, c: Partial<AberturaCloset>) => onPatch({ aberturas: aberturas.map((a, k) => (k === i ? { ...a, ...c } : a)) });
 
   return (
@@ -63,6 +70,16 @@ export function ClosetLevantamientoForm({ unit, onPatch }: { unit: UnidadClosetR
         </div>
         {sumaCm > 0 && <p className="text-xs text-white/60">Largo total de las paredes: <b className="text-white">{fm(sumaCm)} m</b></p>}
       </div>
+
+      {/* Vista 3D del espacio medido */}
+      {plan3D && !sin3D && (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-primary">Así se ve el espacio que mediste</p>
+          <Suspense fallback={<div className="h-[260px] rounded-lg bg-black/20 border border-white/10 flex items-center justify-center text-xs text-gray-400">Cargando vista 3D…</div>}>
+            <PlanoCloset3D plan={plan3D.plan} aberturas={aberturasEnMetros(aberturas)} doorType={plan3D.frente === "abierto" ? "abierto" : plan3D.frente === "batientes" ? "batientes" : "corredizas"} espejo={plan3D.frente === "espejo"} onFalla={() => setSin3D(true)} altura={280} />
+          </Suspense>
+        </div>
+      )}
 
       {/* Esquinas */}
       {esq.map(([a, b], k) => (

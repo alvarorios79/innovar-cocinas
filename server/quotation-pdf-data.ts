@@ -42,8 +42,9 @@ export async function buildQuotationPdfData(quotation: any, client: any, items: 
   const imagenes3dDe = new Map<any, Buffer[]>();
   for (const it of sortedItems) {
     try {
-      if (it.itemType !== 'cocina' || !it.kitchenConfig) continue;
-      let cfg: any = it.kitchenConfig;
+      const esCocina = it.itemType === 'cocina' && it.kitchenConfig, esCloset = it.itemType === 'closet' && it.closetConfig;
+      if (!esCocina && !esCloset) continue;
+      let cfg: any = esCocina ? it.kitchenConfig : it.closetConfig;
       if (typeof cfg === 'string') cfg = JSON.parse(cfg);
       const urls: string[] = Array.isArray(cfg?.plano3d?.urls) ? cfg.plano3d.urls.slice(0, 3) : [];
       const bufs: Buffer[] = [];
@@ -538,7 +539,7 @@ export async function buildQuotationPdfData(quotation: any, client: any, items: 
           let cfg: any = it.closetConfig;
           if (typeof cfg === 'string') cfg = JSON.parse(cfg);
           const esq = esquemaCloset(cfg?.modulePlan);
-          if (esq) out.push({ ...esq, title: `Closet${closets.length > 1 ? ` · ítem ${it.itemNumber}` : ''}` });
+          if (esq) out.push({ ...esq, title: `Closet${closets.length > 1 ? ` · ítem ${it.itemNumber}` : ''}`, imagenes3d: imagenes3dDe.get(it) || undefined });
         }
       } catch (e) { console.error('[pdf] distribución del closet:', e); }
       return out;

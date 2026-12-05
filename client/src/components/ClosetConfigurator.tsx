@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type MutableRefObject } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ import { usePricing } from "@/hooks/usePricing";
 import { COMPONENTES_CLOSET } from "@shared/closetComponentes";
 import { InputM } from "@/components/InputMetros";
 import { ClosetModulePlanner } from "@/components/ClosetModulePlanner";
-import type { PlanCloset } from "@shared/closetModulePlan";
+import { aberturasEnMetros, type PlanCloset } from "@shared/closetModulePlan";
 import { sugerirDistribucion, planClosetDeLevantamiento, ACCESORIOS_LEVANTAMIENTO, TIPOS_ABERTURA, type ClosetLevantamiento } from "@shared/closetLevantamiento";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -47,12 +47,15 @@ export interface ClosetConfig {
   reglaIncluido?: boolean;                               // closet hecho con la regla «incluido en el metraje + adicionales»
   fromLevantamiento?: ClosetLevantamiento | null;       // lo que midió el medidor en la visita (se conserva para consultarlo y sugerir la distribución)
   modulePlan?: PlanCloset | null;                       // distribución por módulos (opcional; no cambia el precio)
+  plano3d?: { urls: string[]; hash: string; at: string }; // fotos del plano en 3D para el PDF (las pone la cotización al guardar)
   medidasCm?: Record<string, number>;                   // ancho de cada componente (cm guardado; se escribe en metros)                  // cuántos de cada componente (cajoneros, colgaderos…)
 }
 
 interface ClosetConfiguratorProps {
   config: ClosetConfig | null;
   onChange: (config: ClosetConfig) => void;
+  /** Se llena con la función que toma las fotos del plano 3D (para el PDF) */
+  capturaRef?: MutableRefObject<null | (() => string[])>;
 }
 
 // Los precios por m² salen del Motor de Cotización (códigos CLOSET_*_M2); el valor de aquí es solo la etiqueta y el respaldo.
@@ -84,7 +87,7 @@ const CLOSET_TYPES = {
   },
 };
 
-export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps) {
+export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfiguratorProps) {
   const [type, setType] = useState<ClosetConfig["type"]>(config?.type || "estandar");
   const [width, setWidth] = useState<string>(config?.width?.toString() || "");
   const [height, setHeight] = useState<string>(config?.height?.toString() || "");
@@ -151,6 +154,7 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
       cantidades,
       medidasCm,
       modulePlan,
+      plano3d: config?.plano3d,
       extrasCant: doorType === "abierto" ? {} : extrasCant,
       extras: lineasAdic,
       extrasTotal: extrasTot,
@@ -284,7 +288,8 @@ export function ClosetConfigurator({ config, onChange }: ClosetConfiguratorProps
           )}
 
           {/* Distribución por módulos (opcional) */}
-          <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan} />
+          <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan}
+            doorType={doorType} espejo={!!acc.espejo} aberturas={aberturasEnMetros(fromLev?.aberturas)} capturaRef={capturaRef} />
 
           {/* Adicionales: lo que pasa de lo incluido en el metraje se cobra aparte */}
           {doorType !== "abierto" && (

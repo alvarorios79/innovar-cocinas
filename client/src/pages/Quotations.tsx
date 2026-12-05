@@ -2303,6 +2303,27 @@ export default function Quotations() {
 
     // Distribución de la cocina en 3D: fotos del plano para el PDF (última hoja) y para el diseñador. Si algo falla, la cotización se guarda igual.
     const hashPlano = (c: any) => { const t = JSON.stringify([c?.modulePlan?.tramos, c?.layout, c?.island?.meters, c?.bar?.meters, c?.modulePlan?.specialTramo, c?.specialModules, c?.espacioAltoM, c?.espacioSeparacionM]); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
+    // Closets: el mismo dibujo 3D de la distribución (closetConfig.modulePlan), venga el closet del levantamiento o de la cotización directa
+    const hashCloset = (c: any) => { const t = JSON.stringify([c?.modulePlan, c?.doorType, !!c?.accessories?.espejo]); let h = 5381; for (let k = 0; k < t.length; k++) h = ((h << 5) + h + t.charCodeAt(k)) | 0; return String(h); };
+    for (let i = 0; i < itemsWithDescriptions.length; i++) {
+      const it: any = itemsWithDescriptions[i];
+      if (it.itemType !== "closet" || !it.closetConfig?.modulePlan || it.closetConfig.modulePlan.enabled === false) continue;
+      const plan = it.closetConfig.modulePlan;
+      const tieneModulos = (plan.paredes || []).some((p: any) => (p.modulos?.length || 0) > 0) || (plan.esquinas || []).some((e: any) => e.resolucion === "esquinero");
+      if (!tieneModulos) continue;
+      const h = hashCloset(it.closetConfig);
+      if (it.closetConfig.plano3d?.hash === h && it.closetConfig.plano3d?.urls?.length) continue;   // no cambió: se reutilizan las fotos
+      try {
+        const fotos = capturasPlano.current[(items[i] as any)?._id]?.current?.() || [];
+        if (fotos.length) {
+          const { urls } = await uploadPlano3d.mutateAsync({ images: fotos });
+          it.closetConfig = { ...it.closetConfig, plano3d: { urls, hash: h, at: new Date().toISOString() } };
+        }
+      } catch (err) {
+        console.warn("[closet 3D → fotos]", err);
+        toast.warning("No se pudo guardar el dibujo 3D del closet; la cotización se guarda igual");
+      }
+    }
     for (let i = 0; i < itemsWithDescriptions.length; i++) {
       const it: any = itemsWithDescriptions[i];
       if (it.itemType !== "cocina" || !it.kitchenConfig?.modulePlan?.enabled) continue;
@@ -5024,6 +5045,7 @@ export default function Quotations() {
                         {item.itemType === "closet" && (
                           <>
                             <ClosetConfigurator
+                              capturaRef={capturaDe(String(item._id))}
                               config={item.closetConfig || null}
                               onChange={(config: ClosetConfig) => {
                                 const newItems = [...items];

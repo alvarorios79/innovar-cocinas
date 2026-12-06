@@ -91,11 +91,13 @@ function VistaPared({ plan, i }: { plan: PlanCloset; i: number }) {
   );
 }
 
-export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType, espejo, aberturas, capturaRef }: {
+export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType, espejo, aberturas, capturaRef, porParedes }: {
   plan: PlanCloset | null | undefined; alto: number; anchoTotal: number; onChange: (p: PlanCloset | null) => void;
   doorType?: "corredizas" | "batientes" | "abierto"; espejo?: boolean; aberturas?: AberturaClosetM[];
   /** Se llena con la función que toma las fotos del 3D (para el PDF); la cotización la llama al guardar */
   capturaRef?: MutableRefObject<null | (() => string[])>;
+  /** Closet nuevo de cotización directa: las paredes y el alto definen el closet (el ancho es su suma) y la distribución no se puede quitar */
+  porParedes?: boolean;
 }) {
   const visor = useRef<PlanoCloset3DRef>(null);
   const [sel, setSel] = useState<SelCloset>(null);
@@ -135,15 +137,15 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
             <SelectContent>{FORMAS.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <div>
+        {!porParedes && <div>
           <Label className="text-xs text-white/70 block mb-1">Alto (m)</Label>
           <InputM valorCm={Math.round(plan.alto * 100)} onCm={(cm) => cm && set({ ...plan, alto: cm / 100 })} className="h-9 bg-card" />
-        </div>
+        </div>}
         <div>
           <Label className="text-xs text-white/70 block mb-1">Fondo (m)</Label>
           <InputM valorCm={Math.round(plan.fondo * 100)} onCm={(cm) => cm && set({ ...plan, fondo: cm / 100 })} className="h-9 bg-card" />
         </div>
-        {plan.paredes.length > 1 && (
+        {plan.paredes.length > 1 && !porParedes && (
           <div className="flex items-end">
             <p className="text-xs text-white/60">Suma de paredes: <b className="text-white/85">{fm(sumaParedes * 100)} m</b>{Math.abs(sumaParedes - anchoTotal) > 0.005 && <span className="text-amber-300"> (el ancho del closet dice {fm(anchoTotal * 100)} m)</span>}</p>
           </div>
@@ -233,7 +235,7 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
           <h5 className="font-semibold text-blue-300">Distribución por módulos</h5>
           <p className="text-xs text-blue-300/80">Orientativa: no cambia el precio. Sale en la descripción y en la hoja «Distribución del closet» del PDF, con el dibujo 3D.</p>
         </div>
-        <Button type="button" variant="ghost" size="sm" className="text-white/60" onClick={() => onChange(null)}>Quitar distribución</Button>
+        {!porParedes && <Button type="button" variant="ghost" size="sm" className="text-white/60" onClick={() => onChange(null)}>Quitar distribución</Button>}
       </div>
       {!falla3d && (
         <Suspense fallback={<div className="h-[320px] rounded-lg bg-black/20 border border-white/10 flex items-center justify-center text-xs text-gray-400">Cargando vista 3D…</div>}>

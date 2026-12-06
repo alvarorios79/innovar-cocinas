@@ -46,9 +46,9 @@ describe("Plano de módulos del closet", () => {
 
   it("esquina en L con esquinero: ocupa su lado en las dos paredes", () => {
     let p = crearPlanCloset("L", { largos: [3, 2.5] });
-    expect(descuentosParedes(p)).toEqual([{ ini: 0, fin: 0.6 }, { ini: 0.6, fin: 0 }]);
-    expect(resumenPared(p, 0).util).toBe(2.4);
-    expect(resumenPared(p, 1).util).toBe(1.9);
+    expect(descuentosParedes(p)).toEqual([{ ini: 0, fin: 1 }, { ini: 1, fin: 0 }]);   // el esquinero nuevo es de 1,00 × 1,00
+    expect(resumenPared(p, 0).util).toBe(2);
+    expect(resumenPared(p, 1).util).toBe(1.5);
     p = setEsquina(p, 0, { lado: 0.9 });
     expect(resumenPared(p, 0).util).toBe(2.1);
     expect(lineasDistribucion(p).join("\n")).toContain("Esquinero cuadrado abierto de 5 niveles (0,90 m, esquina con Pared B)");
@@ -65,7 +65,7 @@ describe("Plano de módulos del closet", () => {
 
   it("en U hay dos esquinas y en paralelo ninguna", () => {
     const u = crearPlanCloset("U", { largos: [2.5, 3, 2.5] });
-    expect(descuentosParedes(u)[1]).toEqual({ ini: 0.6, fin: 0.6 });
+    expect(descuentosParedes(u)[1]).toEqual({ ini: 1, fin: 1 });
     expect(descuentosParedes(crearPlanCloset("Paralela"))).toEqual([{ ini: 0, fin: 0 }, { ini: 0, fin: 0 }]);
   });
 

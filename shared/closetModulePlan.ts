@@ -77,9 +77,9 @@ export const CATALOGO_CLOSET: CatalogoCloset[] = [
   { key: "espacioLibre", label: "Espacio libre", short: "Libre", ancho: 0.50, min: 0.05, max: 3.00, texto: () => "Espacio libre" },
   { key: "panelCierre", label: "Panel de cierre", short: "Panel", ancho: 0.05, min: 0.02, max: 0.20, texto: () => "Panel de cierre" },
   // Esquineros (solo en la esquina de una L o U)
-  { key: "esquineroCuadrado", label: "Esquinero cuadrado abierto", short: "Esq. cuadrado", ancho: 0.60, min: 0.45, max: 1.20, esquina: true,
+  { key: "esquineroCuadrado", label: "Esquinero cuadrado abierto", short: "Esq. cuadrado", ancho: 1.00, min: 0.90, max: 1.20, esquina: true,
     params: [{ key: "niveles", label: "Niveles", min: 2, max: 10, def: 5 }], texto: (m) => `Esquinero cuadrado abierto de ${p(m, "niveles", 5)} niveles` },
-  { key: "esquineroColgadero", label: "Esquinero con colgadero en L", short: "Esq. colgadero", ancho: 0.90, min: 0.60, max: 1.20, esquina: true,
+  { key: "esquineroColgadero", label: "Esquinero con colgadero en L", short: "Esq. colgadero", ancho: 1.00, min: 0.90, max: 1.20, esquina: true,
     texto: () => "Esquinero con colgadero en L" },
 ];
 export const CATALOGO_CLOSET_POR_CLAVE: Record<string, CatalogoCloset> = Object.fromEntries(CATALOGO_CLOSET.map((c) => [c.key, c]));
@@ -137,7 +137,7 @@ export function normalizarPlanCloset(raw: any, ctx: { alto?: number; fondo?: num
     const e = esquinasRaw[k] || {};
     const resolucion: ResolucionEsquina = e.resolucion === "cruza_a" || e.resolucion === "cruza_b" ? e.resolucion : "esquinero";
     const mod = e.modulo && CATALOGO_CLOSET_POR_CLAVE[e.modulo.key]?.esquina
-      ? { id: String(e.modulo.id || newId()), key: e.modulo.key, ancho: round2(Number(e.modulo.ancho) || 0.6), ...(e.modulo.params ? { params: { ...e.modulo.params } } : {}) } as ModuloCloset
+      ? { id: String(e.modulo.id || newId()), key: e.modulo.key, ancho: round2(Number(e.modulo.ancho) || 1), ...(e.modulo.params ? { params: { ...e.modulo.params } } : {}) } as ModuloCloset
       : modulo("esquineroCuadrado");
     const lado = round2(Number(e.lado) > 0 ? Number(e.lado) : mod.ancho);
     return { resolucion, modulo: resolucion === "esquinero" ? { ...mod, ancho: lado } : undefined, lado };

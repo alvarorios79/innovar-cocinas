@@ -16,7 +16,7 @@ import { usePricing } from "@/hooks/usePricing";
 import { COMPONENTES_CLOSET } from "@shared/closetComponentes";
 import { InputM } from "@/components/InputMetros";
 import { ClosetModulePlanner } from "@/components/ClosetModulePlanner";
-import { aberturasEnMetros, type PlanCloset } from "@shared/closetModulePlan";
+import { aberturasEnMetros, crearPlanCloset, round2, type PlanCloset } from "@shared/closetModulePlan";
 import { sugerirDistribucion, planClosetDeLevantamiento, ACCESORIOS_LEVANTAMIENTO, TIPOS_ABERTURA, type ClosetLevantamiento } from "@shared/closetLevantamiento";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -46,6 +46,7 @@ export interface ClosetConfig {
   extrasTotal?: number;
   reglaIncluido?: boolean;                               // closet hecho con la regla «incluido en el metraje + adicionales»
   fromLevantamiento?: ClosetLevantamiento | null;       // lo que midió el medidor en la visita (se conserva para consultarlo y sugerir la distribución)
+  metrajePorParedes?: boolean;                          // cotización directa nueva: forma + largo de cada pared + alto definen el closet; el ancho es la suma de las paredes
   modulePlan?: PlanCloset | null;                       // distribución por módulos (opcional; no cambia el precio)
   plano3d?: { urls: string[]; hash: string; at: string }; // fotos del plano en 3D para el PDF (las pone la cotización al guardar)
   medidasCm?: Record<string, number>;                   // ancho de cada componente (cm guardado; se escribe en metros)                  // cuántos de cada componente (cajoneros, colgaderos…)
@@ -111,7 +112,23 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
   const [fromLev] = useState<ClosetLevantamiento | null>((config?.fromLevantamiento as ClosetLevantamiento) || null);
   const [sugerencia, setSugerencia] = useState<{ resumen: string[]; sinCupo: string[] } | null>(null);
   const [modulePlan, setModulePlan] = useState<PlanCloset | null>((config?.modulePlan as PlanCloset) || null);
+  // Igual que la cocina: se elige la forma, el largo de cada pared (A, B, C) y el alto; el ancho es la suma de las paredes (bloqueado).
+  // Solo en closets nuevos de cotización directa; los guardados antes y los que vienen de un levantamiento no se tocan.
+  const [porParedes] = useState<boolean>(config ? (config.metrajePorParedes === true || (!config.width && !config.fromLevantamiento && !config.modulePlan)) : true);
   const [medidasCm, setMedidasCm] = useState<Record<string, number>>({ ...(config?.medidasCm || {}) });
+
+  useEffect(() => {
+    if (!porParedes) return;
+    if (!modulePlan || modulePlan.enabled === false) {
+      const h = parseFloat(height) || 2.4;
+      setModulePlan(crearPlanCloset("Lineal", { alto: h, largos: [2.5] }));
+      if (!parseFloat(height)) setHeight(String(h));
+      return;
+    }
+    const suma = round2(modulePlan.paredes.reduce((s, x) => s + (x.largo || 0), 0));
+    if ((parseFloat(width) || 0) !== suma) setWidth(String(suma));
+    if (!parseFloat(height)) setHeight(String(modulePlan.alto));
+  }, [porParedes, modulePlan, width, height]);
 
   useEffect(() => {
     const widthNum = parseFloat(width) || 0;
@@ -154,6 +171,7 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
       cantidades,
       medidasCm,
       modulePlan,
+      metrajePorParedes: porParedes || undefined,
       plano3d: config?.plano3d,
       extrasCant: doorType === "abierto" ? {} : extrasCant,
       extras: lineasAdic,
@@ -226,10 +244,12 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
                   step="0.01"
                   min="0"
                   value={width}
+                  readOnly={porParedes}
                   onChange={(e) => setWidth(e.target.value)}
                   placeholder="Ej: 2.50"
-                  className="h-10 bg-card"
+                  className={`h-10 bg-card ${porParedes ? "opacity-70 cursor-not-allowed" : ""}`}
                 />
+                {porParedes && <p className="text-[11px] text-primary/80 mt-1">Suma de las paredes (la esquina cuenta completa en las dos). Para cambiarlo, corrija el largo de la pared en «Distribución por módulos».</p>}
               </div>
               <div>
                 <Label className="text-sm font-medium text-white/85 block mb-2">Alto (metros)</Label>
@@ -238,7 +258,11 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
                   step="0.01"
                   min="0"
                   value={height}
-                  onChange={(e) => setHeight(e.target.value)}
+                  onChange={(e) => {
+                    setHeight(e.target.value);
+                    const h = parseFloat(e.target.value);
+                    if (porParedes && h > 0) setModulePlan((pl) => (pl ? { ...pl, alto: round2(h) } : pl));
+                  }}
                   placeholder="Ej: 2.40"
                   className="h-10 bg-card"
                 />
@@ -289,7 +313,7 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
 
           {/* Distribución por módulos (opcional) */}
           <ClosetModulePlanner plan={modulePlan} alto={parseFloat(height) || 0} anchoTotal={parseFloat(width) || 0} onChange={setModulePlan}
-            doorType={doorType} espejo={!!acc.espejo} aberturas={aberturasEnMetros(fromLev?.aberturas)} capturaRef={capturaRef} />
+            doorType={doorType} espejo={!!acc.espejo} aberturas={aberturasEnMetros(fromLev?.aberturas)} capturaRef={capturaRef} porParedes={porParedes} />
 
           {/* Adicionales: lo que pasa de lo incluido en el metraje se cobra aparte */}
           {doorType !== "abierto" && (

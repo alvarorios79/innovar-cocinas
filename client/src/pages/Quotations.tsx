@@ -16,6 +16,8 @@ import { conservarDescripcionBano } from "@shared/banoPrecios";
 import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLoad";
 import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
+import { mesonMetrosPorPared } from "@shared/cocinaParedes";
+import { FONDO_MUEBLE_CM, textoMesonPorPared } from "@shared/mesonPrecios";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
 import { LavaplatosSelector } from "@/components/LavaplatosSelector";
 import { MuebleCocinaConfigurator, MuebleCocinaConfig, defaultMuebleCocinaConfig, calcularMuebleCocina, applyPiezaPrices } from "@/components/MuebleCocinaConfigurator";
@@ -231,6 +233,7 @@ function buildKitchenDescription(config: KitchenConfig): string {
     if (ct.depthSurcharge === "30percent") mesonExtras.push("fondo 61-90cm (+30%)");
     if (ct.depthSurcharge === "double") mesonExtras.push("fondo 91-120cm (×2)");
     mesonText = ` Mesón en ${mesonNombre}${mesonExtras.length > 0 ? ' con ' + mesonExtras.join(', ') : ''}.`;
+    { const porPared = textoMesonPorPared(ct, nombresParedesDe(config)); if (porPared.length) mesonText += ` ${porPared.join('. ')}.`; }
   }  else if ((ct as any)?.sinMeson && !['solo_superiores', 'puertas_tapas', 'solo_acabados'].includes(config.shape)) {
     mesonText = " Mesón no incluido.";
   }
@@ -340,6 +343,19 @@ function migrarTransporteAntiguo(items: any[]): any[] {
 }
 
 /** Largo total de las paredes de una cocina en L, U o paralela (m); 0 si no se ha escrito ninguna */
+// Metros de piedra de cada pared (para cobrar el mesón ancho y el salpicadero por pared). Salen del plano de módulos (largo de cada pared) menos las esquinas.
+function mesonMetrosPorParedDe(config: any): Record<string, number> | undefined {
+  if (!config?.countertop?.porPared) return undefined;
+  const largos = (config.modulePlan?.tramos || []).filter((t: any) => !t.isIsland).map((t: any) => Number(t.length) || 0);
+  if (!largos.length) return undefined;
+  const d = Number(config.cornerDiscountMeters);
+  return mesonMetrosPorPared(config.layout, largos, Number.isFinite(d) ? d : undefined);
+}
+function nombresParedesDe(config: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  (config?.modulePlan?.tramos || []).filter((t: any) => !t.isIsland).forEach((t: any, i: number) => { out[String(i)] = String(t.name || "").replace(/^Pared\s*/i, "") || String.fromCharCode(65 + i); });
+  return out;
+}
 function sumaParedesCocina(kc: any): number {
   if (!kc) return 0;
   return round2(normalizePlan(kc.modulePlan, kc).tramos.filter((t) => !t.isIsland).reduce((a, t) => a + (t.length || 0), 0));
@@ -1721,7 +1737,7 @@ export default function Quotations() {
         ? Math.max(0, (config.lowerMeters || 0) - deductions)
         : resultingMeters) - (isSpecialShape ? 0 : Math.max(0, Number((config as any).cornerDiscountMeters) || 0))); // descuento de esquinas L/U: solo el mesón (la madera se cobra plena)
       // Piedra, fondo, laterales, regrueso, lavaplatos y salpicadero: reglas únicas en shared/mesonPrecios.ts
-      total += piedraMesonPrincipal(config.countertop, metersForCountertop);
+      total += piedraMesonPrincipal(config.countertop, metersForCountertop, mesonMetrosPorParedDe(config));
     }
 
     mark("Mesón principal (incluye salpicadero alto y laterales)");
@@ -2074,7 +2090,7 @@ export default function Quotations() {
       : (config.independentMeters && config.lowerMeters !== undefined)
         ? Math.max(0, (config.lowerMeters || 0) - deductions)
         : resultingMeters) - (isSpecialShape ? 0 : Math.max(0, Number((config as any).cornerDiscountMeters) || 0))); // descuento de esquinas L/U: solo el mesón (la madera se cobra plena)
-          total += piedraMesonPrincipal(config.countertop, metersForCountertop);
+          total += piedraMesonPrincipal(config.countertop, metersForCountertop, mesonMetrosPorParedDe(config));
         }
 
         // Isla (para cocinas completas y puertas_tapas) - precios dinámicos
@@ -3820,8 +3836,95 @@ export default function Quotations() {
                                   </div>
                                 )}
                               </div>
-                              {/* Salpicadero alto + laterales del salpicadero */}
-                              {item.kitchenConfig?.countertop.type && (
+                              {/* Piedra por pared: mesón ancho (voladizo) y salpicadero alto elegidos pared por pared */}
+                              {item.kitchenConfig?.countertop.type && (() => {
+                                const kc: any = item.kitchenConfig;
+                                const nom = nombresParedesDe(kc);
+                                const ids = Object.keys(nom);
+                                if (!ids.length) return null;
+                                const largos = (kc.modulePlan?.tramos || []).filter((t: any) => !t.isIsland).map((t: any) => Number(t.length) || 0);
+                                const dEsq = Number(kc.cornerDiscountMeters);
+                                const mp = mesonMetrosPorPared(kc.layout, largos, Number.isFinite(dEsq) ? dEsq : undefined);
+                                const legacy = !!kc.countertop.incluyeSalpicaderoAlto;
+                                const altoEsp = Number(kc.espacioAltoM) > 0 ? Number(kc.espacioAltoM) : 2.4;
+                                const set = (i: string, patch: Record<string, any>) => updateKitchenConfig(index, "__multi", Object.fromEntries(Object.entries(patch).map(([k, v]) => [`countertop.porPared.${i}.${k}`, v])));
+                                return (
+                                  <div className="rounded-lg border border-[rgba(106,207,199,0.18)] p-3 space-y-3 bg-black/10">
+                                    <p className="text-xs font-semibold text-white/85">Piedra por pared</p>
+                                    <p className="text-[11px] text-white/45">
+                                      Si una pared lleva el mesón más ancho (más de {FONDO_MUEBLE_CM} cm), crece solo la piedra: el mueble de abajo sigue en {FONDO_MUEBLE_CM} cm y la piedra sobresale como una isla pegada.
+                                      Desde ahí puedes marcar laterales y regrueso. El salpicadero alto de 60 cm lo marcas en las paredes que lo lleven.
+                                    </p>
+                                    {legacy && (
+                                      <div className="text-[11px] text-amber-300 flex flex-wrap items-center gap-2">
+                                        Esta cotización tiene el salpicadero alto en TODO el mesón.
+                                        <button type="button" className="rounded bg-white/10 hover:bg-white/20 px-2 py-1 text-white/85"
+                                          onClick={() => updateKitchenConfig(index, "__multi", { "countertop.incluyeSalpicaderoAlto": false, "countertop.cantLateralesSalpicadero": 0, ...Object.fromEntries(ids.map((i) => [`countertop.porPared.${i}.salpicaderoAlto`, true])) })}>
+                                          Elegir por pared
+                                        </button>
+                                      </div>
+                                    )}
+                                    {ids.map((i) => {
+                                      const pp: any = kc.countertop.porPared?.[i] || {};
+                                      const fondo = Number(pp.fondoCm) || 0;
+                                      const ancho = fondo > FONDO_MUEBLE_CM;
+                                      return (
+                                        <div key={i} className="rounded border border-white/10 p-2 space-y-2">
+                                          <p className="text-xs text-white/80">Pared {nom[i]} <span className="text-white/45">· {String(mp[i] ?? 0)} m de piedra</span></p>
+                                          <div className="flex flex-wrap items-center gap-3">
+                                            <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                                              <input type="checkbox" className="h-4 w-4 accent-green-500" disabled={legacy}
+                                                checked={!!pp.salpicaderoAlto} onChange={(e) => set(i, { salpicaderoAlto: e.target.checked, ...(e.target.checked ? {} : { lateralesSalpicadero: 0 }) })} />
+                                              Salpicadero alto
+                                            </label>
+                                            {pp.salpicaderoAlto && !legacy && (
+                                              <label className="flex items-center gap-1 text-xs text-white/60">Laterales del salpicadero:
+                                                <Select value={String(pp.lateralesSalpicadero || 0)} onValueChange={(v) => set(i, { lateralesSalpicadero: parseInt(v) || 0 })}>
+                                                  <SelectTrigger className="h-7 w-24 text-xs"><SelectValue /></SelectTrigger>
+                                                  <SelectContent>
+                                                    <SelectItem value="0">Ninguno</SelectItem>
+                                                    <SelectItem value="1">1 lateral</SelectItem>
+                                                    <SelectItem value="2">2 laterales</SelectItem>
+                                                  </SelectContent>
+                                                </Select>
+                                              </label>
+                                            )}
+                                            <label className="flex items-center gap-1 text-xs text-white/60">Fondo de la piedra (cm):
+                                              <NumberField type="number" step="5" placeholder={String(FONDO_MUEBLE_CM)} value={pp.fondoCm ?? ""}
+                                                onChange={(e) => { const v = parseFloat(e.target.value); set(i, { fondoCm: Number.isFinite(v) && v > 0 ? v : undefined }); }}
+                                                className="h-7 w-20 text-xs bg-card border-[rgba(106,207,199,0.18)]" />
+                                            </label>
+                                          </div>
+                                          {ancho && (
+                                            <div className="flex flex-wrap items-center gap-3 pl-1">
+                                              <span className="text-[11px] text-white/45">La piedra sobresale {Math.round((fondo - FONDO_MUEBLE_CM) * 10) / 10} cm del mueble (como isla). Marca lo que lleve:</span>
+                                              <label className="flex items-center gap-1 text-xs text-white/60">Laterales en piedra:
+                                                <Select value={String(pp.laterales || 0)} onValueChange={(v) => set(i, { laterales: parseInt(v) || 0 })}>
+                                                  <SelectTrigger className="h-7 w-24 text-xs"><SelectValue /></SelectTrigger>
+                                                  <SelectContent>
+                                                    <SelectItem value="0">Ninguno</SelectItem>
+                                                    <SelectItem value="1">1 lateral</SelectItem>
+                                                    <SelectItem value="2">2 laterales</SelectItem>
+                                                  </SelectContent>
+                                                </Select>
+                                              </label>
+                                              <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                                                <input type="checkbox" className="h-4 w-4 accent-green-500" checked={!!pp.regrueso} onChange={(e) => set(i, { regrueso: e.target.checked })} />
+                                                Regrueso adicional
+                                              </label>
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                    <p className="text-[11px] text-white/45">
+                                      Los superiores van siempre sobre el salpicadero (llega a 1,50 m). Con un espacio de {altoEsp.toFixed(2)} m, la altura libre para superiores o para el diseño es de {Math.max(0, altoEsp - 1.5).toFixed(2)} m.
+                                    </p>
+                                  </div>
+                                );
+                              })()}
+                              {/* Salpicadero alto + laterales del salpicadero (cotizaciones antiguas o sin plano de paredes: todo el mesón) */}
+                              {item.kitchenConfig?.countertop.type && (Object.keys(nombresParedesDe(item.kitchenConfig)).length === 0) && (
                                 <div className="flex flex-wrap items-center gap-3 pt-1">
                                   <label className="flex items-center gap-2 text-xs sm:text-sm text-white/85 cursor-pointer">
                                     <input

@@ -329,6 +329,18 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
           const et = texto(`${tr.name} · ${fm(largoVisible)} × ${fm(profMeson)} m`, "#ffe082", 0.12); et.position.set(0, hInf + 0.3, zc); grp.add(et);
         }
 
+        // Mesón ancho (voladizo) de esta pared: la piedra sobresale del mueble (que sigue en 0,60) como una isla pegada
+        if (!isBloque && W) {
+          const fondoPared = (Number(cfg3?.countertop?.porPared?.[String(t)]?.fondoCm) || 0) / 100;
+          if (fondoPared > profInf + 0.005 && largoVisible > 0) {
+            const vuelo = fondoPared - profInf;
+            const zPared = sgx * (GROSOR / 2 + profInf + vuelo / 2);
+            const losaAncha = new THREE.Mesh(new THREE.BoxGeometry(largoVisible, 0.04, vuelo), mesonMat ?? new THREE.MeshLambertMaterial({ color: 0x42464c }));
+            losaAncha.position.set(largoVisible / 2, hInf - 0.02 + 0.002, zPared); grp.add(losaAncha);
+            const etA = texto(`Mesón ${fm(fondoPared)} m de fondo`, "#ffe082", 0.1); etA.position.set(largoVisible / 2, hInf + 0.2, zPared); grp.add(etA);
+          }
+        }
+
         // Ventana o puerta bien visible: marco, vidrio con travesaños y, si estorba a los superiores, la zona sin muebles marcada en rojo (su límite)
         const dibujarVentana = (desde: number, ancho: number, base: number, h: number, marcaLimite: boolean, esPuerta = false) => {
           const zf = sgx * (GROSOR / 2 + 0.012);
@@ -660,7 +672,7 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
   }, [pantalla]);
 
   // Reconstruir cuando cambia el plano, la selección o las cotas
-  const firma = JSON.stringify([props.plan, props.sel, props.activa, props.config?.layout, props.config?.island?.meters, props.config?.bar?.meters, verCotas]);
+  const firma = JSON.stringify([props.plan, props.sel, props.activa, props.config?.layout, props.config?.island?.meters, props.config?.bar?.meters, props.config?.countertop?.porPared, verCotas]);
   useEffect(() => { api.current?.rebuild(); }, [firma]);
 
   const marco = (

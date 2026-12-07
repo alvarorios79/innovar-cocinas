@@ -777,6 +777,9 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
                   {esp("espacioAltoM", "Altura del espacio", 2.4)}
                   {config?.layout === "paralela" && esp("espacioSeparacionM", "Separación entre las dos paredes", 2.4)}
                 </div>
+                <p className="text-[11px] text-white/45">
+                  Los superiores van siempre sobre el salpicadero (llega a 1,50 m). Altura libre para superiores o diseño: {m2(Math.max(0, (Number(config?.espacioAltoM) > 0 ? Number(config.espacioAltoM) : 2.4) - 1.5))} m.
+                </p>
               </div>
             );
           })()}

@@ -284,3 +284,17 @@ export function cocinaDeLevantamiento(m: Record<string, any> | null | undefined)
   }
   return null;
 }
+
+/** Metros de piedra (mesón) de cada pared: largo de la pared − lo que se descuenta en sus esquinas. Índice de pared (0 = A) → metros.
+ *  `descuentoTotalM` = descuento de esquina de la cotización (si el usuario lo cambió, el reparto se ajusta a ese total). */
+export function mesonMetrosPorPared(layout: string | undefined, largosM: number[], descuentoTotalM?: number): Record<string, number> {
+  const forma = layout === "lineal" ? "Lineal" : layout === "L" ? "L" : layout === "U" ? "U" : layout === "paralela" ? "Paralela" : undefined;
+  const largos = largosM.map((l) => Math.max(0, Number(l) || 0));
+  const paredes: ParedCocina[] = largos.map((l) => ({ inf: l * 100, sup: l * 100, ancho: l * 100 }));
+  const des = forma ? descuentoMesonCm(forma, paredes).porPared : largos.map(() => 0);
+  const sumaCm = des.reduce((a, x) => a + x, 0);
+  const k = sumaCm > 0 && descuentoTotalM !== undefined && Number.isFinite(descuentoTotalM) ? (Math.max(0, descuentoTotalM) * 100) / sumaCm : 1;
+  const out: Record<string, number> = {};
+  largos.forEach((l, i) => { out[String(i)] = Math.max(0, Math.round((l - ((des[i] || 0) * k) / 100) * 100) / 100); });
+  return out;
+}

@@ -123,21 +123,93 @@ export function textoLateralesIsla(n: number): string | null {
 // (la madera de isla y barra se cobra aparte en el calculador de la cocina)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Mesón principal de la cocina. `metros` = metros resultantes (ya descontados los módulos especiales). */
-export function piedraMesonPrincipal(ct: any, metros: number): number {
+/** Piedra de UNA pared del mesón principal (solo existe si se marcó algo): fondo propio (voladizo), laterales, regrueso y salpicadero alto de esa pared. */
+export interface PiedraPared {
+  fondoCm?: number;             // fondo de la piedra en esa pared (el mueble de abajo sigue en 0,60: crece solo la piedra)
+  laterales?: number;           // 0, 1 o 2 laterales de 0,90 ml (solo si el fondo pasa de 60 cm)
+  regrueso?: boolean;           // regrueso adicional (0,90 ml)
+  salpicaderoAlto?: boolean;    // salpicadero alto de 60 cm en esa pared
+  lateralesSalpicadero?: number; // 0, 1 o 2 piezas de 0,62 × 0,60 m que cierran el salpicadero
+}
+/** Fondo del mueble inferior: la piedra pasa de aquí = voladizo (la pared se trata como una isla pegada). */
+export const FONDO_MUEBLE_CM = 60;
+
+/** ¿Esta pared tiene algo marcado (fondo ancho, laterales, regrueso o salpicadero)? Si no, se cobra como el resto del mesón. */
+export function paredConPiedraPropia(e: PiedraPared | undefined | null): boolean {
+  return !!e && ((Number(e.fondoCm) || 0) > FONDO_MUEBLE_CM || (Number(e.laterales) || 0) > 0 || !!e.regrueso || !!e.salpicaderoAlto);
+}
+
+/**
+ * Mesón principal de la cocina. `metros` = metros resultantes (ya descontados los módulos especiales).
+ * `metrosPorPared` = metros de piedra de cada pared (índice de pared → m); solo se usa si el mesón trae `porPared` (cotizaciones nuevas).
+ * Las paredes con algo marcado se cobran aparte (su propio fondo, laterales, regrueso y salpicadero) y el resto del mesón sigue con el fondo general.
+ */
+export function piedraMesonPrincipal(ct: any, metros: number, metrosPorPared?: Record<string, number>): number {
   if (!ct || !ct.type) return 0;
   const base = ct.esImportado && ct.precioImportadoML ? ct.precioImportadoML : precioPiedraML(ct.type);
-  const precio = base * multiplicadorFondoOpcion(ct.depthSurcharge === "40percent" ? "30percent" : ct.depthSurcharge);
-  let total = metros * precio;
+  const multGeneral = multiplicadorFondoOpcion(ct.depthSurcharge === "40percent" ? "30percent" : ct.depthSurcharge);
+  const precio = base * multGeneral;
+  // Paredes con piedra propia (solo cotizaciones nuevas que traen `porPared`)
+  const propias: Array<{ e: PiedraPared; m: number }> = [];
+  if (ct.porPared && metrosPorPared) {
+    for (const k of Object.keys(ct.porPared)) {
+      const e = ct.porPared[k] as PiedraPared;
+      const m = Number(metrosPorPared[k]) || 0;
+      if (m > 0 && paredConPiedraPropia(e)) propias.push({ e, m });
+    }
+  }
+  // Si las paredes suman más que el mesón (módulos altos descontados), se ajustan para no cobrar de más
+  const suma = propias.reduce((a, x) => a + x.m, 0);
+  const f = suma > metros && suma > 0 ? Math.max(0, metros) / suma : 1;
+  const generales = Math.max(0, metros - suma * f);
+  let total = generales * precio;
   if (ct.incluyeLaterales) total += (ct.cantLaterales || 1) * LATERAL_ML * precio;
   if (ct.incluyeRegrueso) total += LATERAL_ML * precio;
   total += precioLavaplatos(ct);
-  // Salpicadero alto: se cobra de nuevo el metraje (mismo precio y recargo); laterales del salpicadero: 0,62 ml a precio base
+  // Salpicadero alto general (cotizaciones antiguas: todo el mesón): se cobra de nuevo el metraje; laterales del salpicadero: 0,62 ml a precio base
   if (ct.incluyeSalpicaderoAlto) {
-    total += metros * precio;
+    total += generales * precio;
     total += (ct.cantLateralesSalpicadero || 0) * 0.62 * base;
   }
+  for (const { e, m } of propias) {
+    const mm = m * f;
+    const ancho = (Number(e.fondoCm) || 0) > FONDO_MUEBLE_CM;
+    const mult = ancho ? multiplicadorFondoCm(Number(e.fondoCm)) : multGeneral;
+    const pp = base * mult;
+    total += mm * pp;
+    if (ancho) {   // laterales y regrueso solo existen donde la piedra sobresale (como en una isla)
+      total += Math.max(0, Math.min(2, Math.round(Number(e.laterales) || 0))) * LATERAL_ML * pp;
+      if (e.regrueso) total += LATERAL_ML * base;
+    }
+    if (e.salpicaderoAlto) {
+      total += mm * pp;
+      total += Math.max(0, Math.min(2, Math.round(Number(e.lateralesSalpicadero) || 0))) * 0.62 * base;
+    }
+  }
   return total;
+}
+
+/** Líneas de descripción de la piedra por pared (para el PDF y la descripción). `nombres` = nombre de cada pared por índice. */
+export function textoMesonPorPared(ct: any, nombres: Record<string, string>): string[] {
+  const out: string[] = [];
+  if (!ct?.porPared) return out;
+  for (const k of Object.keys(ct.porPared).sort()) {
+    const e = ct.porPared[k] as PiedraPared;
+    if (!paredConPiedraPropia(e)) continue;
+    const nom = `Pared ${nombres[k] ?? k}`;
+    const fondo = Number(e.fondoCm) || 0;
+    const partes: string[] = [];
+    if (fondo > FONDO_MUEBLE_CM) partes.push(`mesón de ${fondo} cm de fondo (el mueble de abajo mide ${FONDO_MUEBLE_CM} cm; la piedra sobresale)`);
+    const lat = Math.max(0, Math.min(2, Math.round(Number(e.laterales) || 0)));
+    if (fondo > FONDO_MUEBLE_CM && lat > 0) partes.push(lat === 1 ? "1 lateral en piedra" : "2 laterales en piedra");
+    if (fondo > FONDO_MUEBLE_CM && e.regrueso) partes.push("regrueso adicional");
+    if (e.salpicaderoAlto) {
+      const ls = Math.max(0, Math.min(2, Math.round(Number(e.lateralesSalpicadero) || 0)));
+      partes.push(`salpicadero alto de 60 cm${ls > 0 ? ` con ${ls} lateral${ls > 1 ? "es" : ""} de cierre` : ""}`);
+    }
+    out.push(`${nom}: ${partes.join(", ")}`);
+  }
+  return out;
 }
 
 /** Piedra de la isla de la cocina: mesón + laterales (0/1/2 × 0,90 ml con fondo) + regrueso (0,90 ml sin fondo) + salpicadero + lavaplatos. */

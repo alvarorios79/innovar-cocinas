@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { lineasSubMeson, hierrosBarra, precioHerrajeBarra, applyMesonPrices, precioPiedraML, multiplicadorFondoCm, precioLavaplatos, cantLateralesIsla, piedraMesonPrincipal, piedraIsla, piedraBarra, normalizarPiedra } from "../shared/mesonPrecios";
+import { mesonMetrosPorPared } from "../shared/cocinaParedes";
+import { lineasSubMeson, hierrosBarra, precioHerrajeBarra, applyMesonPrices, precioPiedraML, multiplicadorFondoCm, precioLavaplatos, cantLateralesIsla, piedraMesonPrincipal, textoMesonPorPared, piedraIsla, piedraBarra, normalizarPiedra } from "../shared/mesonPrecios";
 
 describe("Mesones: una sola fuente de precios", () => {
   applyMesonPrices(() => undefined); // respaldo = precios de Álvaro
@@ -82,5 +83,49 @@ describe("Mesones: una sola fuente de precios", () => {
     const isla = lineasSubMeson({ tipo: "isla", material: "granito", metrosLineales: 2, fondo: 60, reglaV2: true, cantLaterales: 1, esImportado: true, subtotal: 1 }, 1, f).join("\n");
     expect(isla).toContain("1 lateral en piedra");
     expect(isla).toContain("GRANITO IMPORTADO");
+  });
+
+  describe("piedra por pared (mesón ancho y salpicadero alto elegidos por pared)", () => {
+    const base = 850000; // cuarzo
+    const ct = (extra: any = {}) => ({ type: "quarzone", depthSurcharge: "none", ...extra });
+    const mp = { "0": 1.8, "1": 3.23, "2": 3.5 };
+
+    it("sin porPared (cotizaciones viejas) el total no cambia", () => {
+      expect(piedraMesonPrincipal(ct(), 7.63, mp)).toBeCloseTo(7.63 * base, 0);
+      expect(piedraMesonPrincipal(ct({ incluyeSalpicaderoAlto: true }), 7.63, mp)).toBeCloseTo(2 * 7.63 * base, 0);
+    });
+    it("metros de piedra por pared: se reparte el descuento de esquina de la cotización (U de 2,40 · 3,23 · 3,50 con 0,60 de descuento)", () => {
+      expect(mesonMetrosPorPared("U", [2.4, 3.23, 3.5], 0.6)).toEqual({ "0": 2.1, "1": 2.93, "2": 3.5 });
+      expect(mesonMetrosPorPared("lineal", [4])).toEqual({ "0": 4 });
+    });
+    it("el texto de la descripción dice la pared, el fondo y lo marcado (y nada si no se marcó nada)", () => {
+      const t = textoMesonPorPared(ct({ porPared: { "0": { fondoCm: 90, laterales: 1, salpicaderoAlto: true }, "1": {} } }), { "0": "A", "1": "B" });
+      expect(t).toHaveLength(1);
+      expect(t[0]).toContain("Pared A");
+      expect(t[0]).toContain("90 cm de fondo");
+      expect(t[0]).toContain("1 lateral en piedra");
+      expect(t[0]).toContain("salpicadero alto");
+      expect(textoMesonPorPared(ct(), {})).toEqual([]);
+    });
+    it("pared marcada sin nada = igual que sin marcar", () => {
+      expect(piedraMesonPrincipal(ct({ porPared: { "0": {} } }), 7.63, mp)).toBeCloseTo(7.63 * base, 0);
+    });
+    it("mesón ancho de 90 cm en la pared A: solo esa pared lleva +30 %; laterales y regrueso solo si se marcan", () => {
+      const sin = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90 } } }), 7.63, mp);
+      expect(sin).toBeCloseTo((7.63 - 1.8) * base + 1.8 * base * 1.3, 0);
+      const con = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90, laterales: 1, regrueso: true } } }), 7.63, mp);
+      expect(con - sin).toBeCloseTo(0.9 * base * 1.3 + 0.9 * base, 0);
+    });
+    it("fondo de 60 cm o menos no cobra laterales ni regrueso aunque estén guardados", () => {
+      expect(piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 60, laterales: 2, regrueso: true } } }), 7.63, mp)).toBeCloseTo(7.63 * base, 0);
+    });
+    it("salpicadero alto solo en las paredes marcadas", () => {
+      const t = piedraMesonPrincipal(ct({ porPared: { "1": { salpicaderoAlto: true, lateralesSalpicadero: 1 } } }), 7.63, mp);
+      expect(t).toBeCloseTo(7.63 * base + 3.23 * base + 0.62 * base, 0);
+    });
+    it("si las paredes suman más que el mesón no se cobra de más", () => {
+      const t = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90 }, "1": { fondoCm: 90 } } }), 2, { "0": 3, "1": 3 });
+      expect(t).toBeCloseTo(2 * base * 1.3, 0);
+    });
   });
 });

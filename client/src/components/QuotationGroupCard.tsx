@@ -35,6 +35,15 @@ interface QuotationGroupCardProps {
   onDelete?: (quotation: any) => void;
 }
 
+// Producto de la cotización (junto al número), para distinguir varias cotizaciones del mismo cliente. «otro» no se muestra.
+const PRODUCTO_ETIQUETA: Record<string, string> = {
+  cocina: "Cocina", closet: "Closet", puerta: "Puerta", "baño": "Baño", centro_tv: "Centro de TV",
+  mueble_cocina: "Piezas de cocina", mesones: "Mesón", herrajes: "Herrajes", acabados_especiales: "Acabados",
+};
+function etiquetaProducto(tipo?: string | null): string | null {
+  return tipo ? PRODUCTO_ETIQUETA[tipo] ?? null : null;
+}
+
 export function QuotationGroupCard({
   group,
   client,
@@ -199,6 +208,11 @@ export function QuotationGroupCard({
               <p className="text-xs text-white/45 truncate">
                 {group.quotationNumber}
               </p>
+              {etiquetaProducto(selectedVersion?.productType) && (
+                <Badge className="bg-teal-500/15 text-teal-300 text-xs py-0 px-2 border border-teal-500/30" title="Producto de esta cotización">
+                  {etiquetaProducto(selectedVersion?.productType)}
+                </Badge>
+              )}
               {group.versionCount > 1 && (
                 <Badge className="bg-primary text-white text-xs font-bold py-0 px-2 border-0" title={`Está viendo la versión ${selectedVersion.versionNumber} de ${group.versionCount}`}>
                   V{selectedVersion.versionNumber}

@@ -8,7 +8,7 @@
 //   - "• " = viñeta;  "  - " = sub-viñeta.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { textoLavaplatos, cantLateralesIsla, textoLateralesIsla, textoPiedraBarra, precioHerrajeBarra } from "@shared/mesonPrecios";
+import { textoLavaplatos, cantLateralesIsla, textoLateralesIsla, textoPiedraBarra, precioHerrajeBarra, textoMesonPorPared } from "@shared/mesonPrecios";
 import { computePlan, descriptiveFromPlan, kitchenModulesFromPlan, normalizePlan, lateralCount, EXTRA_PAINT } from "@shared/kitchenModulePlan";
 
 const toQty = (v: any): number => (typeof v === "boolean" ? (v ? 1 : 0) : Number(v) || 0);
@@ -228,6 +228,11 @@ export function buildKitchenQuoteDescription(rawConfig: any, manualDescription?:
       if (nl > 0) push(`  - ${nl} lateral${nl > 1 ? "es" : ""} de cierre del salpicadero (0.62 × 0.60 m)`);
     } else {
       push("  - Incluye salpicadero de 10 cm y regrueso en el visto");
+    }
+    { // Piedra por pared (mesón ancho y salpicadero alto elegidos pared por pared)
+      const nombres: Record<string, string> = {};
+      ((config as any).modulePlan?.tramos || []).filter((t: any) => !t.isIsland).forEach((t: any, i: number) => { nombres[String(i)] = String(t.name || "").replace(/^Pared\s*/i, "") || String.fromCharCode(65 + i); });
+      for (const l of textoMesonPorPared(ct, nombres)) push(`  - ${l}`);
     }
     if (ct.incluyeLaterales) push(`  - ${ct.cantLaterales || 1} lateral${(ct.cantLaterales || 1) > 1 ? "es" : ""} en piedra (${((ct.cantLaterales || 1) * 0.9).toFixed(2)} ml)`);
     if (ct.incluyeRegrueso) push("  - Regrueso adicional (0.90 ml)");

@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { InputM, fm } from "@/components/InputMetros";
 import {
   CATALOGO_CLOSET, CATALOGO_CLOSET_POR_CLAVE, crearPlanCloset, normalizarPlanCloset, agregarModulo, quitarModulo, moverModulo, setAnchoModulo,
-  setParamModulo, setLargoPared, setEsquina, resumenPared, esFormaCloset, type PlanCloset, type ModuloCloset, type ResolucionEsquina, type FormaCloset, type AberturaClosetM,
+  setParamModulo, setLargoPared, setEsquina, resumenPared, esFormaCloset, moverModuloA, round2, type PlanCloset, type ModuloCloset, type ResolucionEsquina, type FormaCloset, type AberturaClosetM,
 } from "@shared/closetModulePlan";
 import type { PlanoCloset3DRef, SelCloset } from "./PlanoCloset3D";
 
@@ -60,7 +60,7 @@ function DibujoModulo({ m, x, w, h }: { m: ModuloCloset; x: number; w: number; h
   return <g>{items}</g>;
 }
 
-function VistaPared({ plan, i }: { plan: PlanCloset; i: number }) {
+function VistaPared({ plan, i, selId, onPick }: { plan: PlanCloset; i: number; selId?: string | null; onPick?: (id: string) => void }) {
   const pared = plan.paredes[i];
   const r = resumenPared(plan, i);
   const k = 120, alto = plan.alto * 100 * 0.55;   // px por metro (ancho) y alto en px
@@ -76,8 +76,8 @@ function VistaPared({ plan, i }: { plan: PlanCloset; i: number }) {
         {pared.modulos.map((m) => {
           const w = m.ancho * k, x0 = x; x += w;
           return (
-            <g key={m.id}>
-              <rect x={x0} y={2} width={w - 1} height={alto - 2} fill={colores[m.key]} stroke="rgba(120,220,210,0.9)" strokeWidth={1} />
+            <g key={m.id} onClick={(e) => { e.stopPropagation(); onPick?.(m.id); }} style={{ cursor: "pointer" }}>
+              <rect x={x0} y={2} width={w - 1} height={alto - 2} fill={colores[m.key]} stroke={selId === m.id ? "rgb(103,232,249)" : "rgba(120,220,210,0.9)"} strokeWidth={selId === m.id ? 3 : 1} />
               <DibujoModulo m={m} x={x0} w={w} h={alto} />
               <text x={x0 + w / 2} y={alto + 12} textAnchor="middle" fontSize={10} fill="rgba(255,255,255,0.8)">{fm(m.ancho * 100)}</text>
               {w > 46 && <text x={x0 + w / 2} y={alto - 6} textAnchor="middle" fontSize={9} fill="rgba(255,255,255,0.65)">{CATALOGO_CLOSET_POR_CLAVE[m.key].short}</text>}
@@ -87,6 +87,52 @@ function VistaPared({ plan, i }: { plan: PlanCloset; i: number }) {
         {r.fin > 0 && <rect x={W - 2 - r.fin * k} y={2} width={r.fin * k} height={alto - 2} fill="rgba(255,180,60,0.10)" stroke="rgba(255,180,60,0.5)" strokeDasharray="3 3" />}
         {r.libre > 0.005 && <rect x={x} y={2} width={r.libre * k} height={alto - 2} fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.25)" strokeDasharray="4 4" />}
       </svg>
+    </div>
+  );
+}
+
+
+const GRUPOS: Array<{ t: string; keys: string[] }> = [
+  { t: "Colgaderos", keys: ["colgaderoDoble", "colgaderoSencillo", "colgaderoZapatos", "colgaderoElevador", "panelColgadores"] },
+  { t: "Cajones", keys: ["cajonera", "cajoneraRepisas", "cajoneraColgadero", "cajoneraRepisasAbajo", "cajoneraBandeja", "torreMixta", "cubiculosCajones"] },
+  { t: "Repisas y estantes", keys: ["torreRepisas", "cubiculos", "entrepanos", "estanteriaAbierta", "maletero", "bancaBaja"] },
+  { t: "Zapateros", keys: ["zapatero", "zapateroRiel", "zapateroInclinado", "zapateroExtraible"] },
+  { t: "Otros", keys: ["espacioLibre", "panelCierre"] },
+];
+const m2 = (n: number) => (Number(n) || 0).toFixed(2).replace(".", ",");
+
+/** Icono de tarjeta: el mismo dibujo de frente del módulo, en pequeño */
+function IconoModulo({ k }: { k: string }) {
+  const m: ModuloCloset = { id: "i", key: k, ancho: 0.6 };
+  return (
+    <svg viewBox="0 0 60 78" width={44} height={56} className="shrink-0" aria-hidden>
+      <rect x={1} y={1} width={58} height={76} rx={2} fill="rgba(40,60,60,0.7)" stroke="rgba(120,220,210,0.9)" strokeWidth={1.2} />
+      <DibujoModulo m={m} x={0} w={60} h={78} />
+    </svg>
+  );
+}
+
+/** Medida con botones − y + siempre visibles; se puede escribir libre (0,46 o 46) */
+function Stepper({ valor, onCambio, min, max, paso = 0.05, entero }: { valor: number; onCambio: (v: number) => void; min: number; max: number; paso?: number; entero?: boolean }) {
+  const [texto, setTexto] = useState<string | null>(null);
+  const poner = (v: number) => onCambio(entero ? Math.round(Math.min(max, Math.max(min, v))) : round2(Math.min(max, Math.max(min, v))));
+  const aplicar = () => {
+    if (texto === null) return;
+    const n = parseFloat(texto.trim().replace(",", "."));
+    setTexto(null);
+    if (!isFinite(n) || n <= 0) return;
+    poner(!entero && n > 5 ? n / 100 : n);
+  };
+  const b = "w-10 h-10 shrink-0 rounded-lg bg-white/10 hover:bg-white/25 active:bg-white/30 text-lg font-bold text-white";
+  const mostrado = entero ? String(valor) : String(valor).replace(".", ",");
+  return (
+    <div className="flex items-center gap-1">
+      <button type="button" className={b} onClick={() => poner(valor - (entero ? 1 : paso))} aria-label="Restar">−</button>
+      <input type="text" inputMode="decimal" value={texto ?? mostrado} aria-label="Medida"
+        onFocus={(e) => { setTexto(mostrado); e.currentTarget.select(); }} onChange={(e) => setTexto(e.target.value)} onBlur={aplicar}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur(); } else if (e.key === "Escape") { setTexto(null); (e.currentTarget as HTMLInputElement).blur(); } }}
+        className="w-[4rem] h-10 min-w-0 rounded-lg bg-black/40 border border-white/30 text-center font-mono text-sm text-white focus:outline-none focus:border-primary" />
+      <button type="button" className={b} onClick={() => poner(valor + (entero ? 1 : paso))} aria-label="Sumar">+</button>
     </div>
   );
 }
@@ -103,6 +149,9 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
   const [sel, setSel] = useState<SelCloset>(null);
   const [activa, setActiva] = useState(0);
   const [falla3d, setFalla3d] = useState(false);   // si el navegador no puede dibujar en 3D, solo queda la lista
+  const [defW, setDefW] = useState<Record<string, number>>({});   // medida de los módulos NUEVOS de cada tipo
+  const historial = useRef<PlanCloset[]>([]);
+  const [nHist, setNHist] = useState(0);
   useEffect(() => {
     if (!capturaRef) return;
     capturaRef.current = () => (["iso", "frente", "arriba"] as const).map((v, k) => visor.current?.capturar(v, k === 0) || "").filter(Boolean);
@@ -124,9 +173,41 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
       </div>
     );
   }
-  const set = (p: PlanCloset) => onChange(p);
+  const set = (p: PlanCloset) => {
+    if (p === plan) return;
+    historial.current.push(JSON.parse(JSON.stringify(plan)));
+    if (historial.current.length > 50) historial.current.shift();
+    setNHist(historial.current.length);
+    onChange(p);
+  };
+  const deshacer = () => {
+    const ult = historial.current.pop();
+    setNHist(historial.current.length);
+    if (ult) { setSel(null); onChange(ult); }
+  };
+  const iSel = selId ? plan.paredes.findIndex((pp) => pp.modulos.some((mm) => mm.id === selId)) : -1;
+  const modSel = iSel >= 0 ? plan.paredes[iSel].modulos.find((mm) => mm.id === selId) : undefined;
+  const cuenta = (key: string) => plan.paredes.reduce((a, pp) => a + pp.modulos.filter((mm) => mm.key === key).length, 0)
+    + plan.esquinas.filter((e) => e.resolucion === "esquinero" && e.modulo?.key === key).length;
+  const agregar = (key: string) => {
+    let p2 = agregarModulo(plan, activa, key);
+    const w = defW[key];
+    if (w) { const ult = p2.paredes[activa].modulos[p2.paredes[activa].modulos.length - 1]; if (ult) p2 = setAnchoModulo(p2, activa, ult.id, w); }
+    set(p2);
+  };
+  const quitarUno = (key: string) => {
+    const orden = [activa, ...plan.paredes.map((_, i) => i).filter((i) => i !== activa)];
+    for (const i of orden) { const u = [...plan.paredes[i].modulos].reverse().find((mm) => mm.key === key); if (u) { set(quitarModulo(plan, i, u.id)); return; } }
+  };
+  // Centímetros sueltos: si a una pared le faltan o le sobran unos centímetros, un toque se los suma o resta a un módulo que pueda absorberlos
+  const candidato = (i: number, delta: number): ModuloCloset | null => {
+    const lista = plan.paredes[i].modulos.filter((mm) => { const c = CATALOGO_CLOSET_POR_CLAVE[mm.key]; const w = round2(mm.ancho + delta); return w >= c.min - 1e-9 && w <= c.max + 1e-9 && mm.key !== "panelCierre"; });
+    lista.sort((a, b) => (a.id === selId ? -1 : b.id === selId ? 1 : 0) || b.ancho - a.ancho);
+    return lista[0] ?? null;
+  };
   const esq = esquinasDeForma(plan.forma);
   const sumaParedes = plan.paredes.reduce((s, p) => s + p.largo, 0);
+  const nombreP = (i: number) => plan.paredes[i].nombre;
   const contenido = (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -152,6 +233,108 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
         )}
       </div>
 
+      {/* Deshacer + módulo seleccionado */}
+      <button type="button" onClick={deshacer} disabled={nHist === 0} className="w-full h-11 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-35 text-white text-sm font-bold">↶ Deshacer el último cambio ({nHist})</button>
+      {modSel && iSel >= 0 ? (() => {
+        const cat = CATALOGO_CLOSET_POR_CLAVE[modSel.key];
+        const j = plan.paredes[iSel].modulos.findIndex((mm) => mm.id === modSel.id);
+        const libre = resumenPared(plan, iSel).libre;
+        return (
+          <div className="rounded-lg border border-cyan-300/60 bg-cyan-900/25 p-3 space-y-2 text-xs text-white">
+            <div className="flex flex-wrap items-center gap-3">
+              <IconoModulo k={modSel.key} />
+              <div className="space-y-1"><p className="text-sm font-bold">{cat.label}</p><p className="text-white/60">{nombreP(iSel)} · seleccionado</p></div>
+              <div className="space-y-1"><p className="text-white/60">Ancho (m)</p>
+                <Stepper valor={modSel.ancho} min={cat.min} max={cat.max} onCambio={(v) => set(setAnchoModulo(plan, iSel, modSel.id, v))} /></div>
+              {cat.params?.map((d) => (
+                <div key={d.key} className="space-y-1"><p className="text-white/60">{d.label}</p>
+                  <Stepper entero valor={Number(modSel.params?.[d.key] ?? d.def)} min={d.min} max={d.max} onCambio={(v) => set(setParamModulo(plan, iSel, modSel.id, d.key, v))} /></div>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="h-9 px-3 rounded bg-white/10 hover:bg-white/25 disabled:opacity-30" disabled={j <= 0} onClick={() => set(moverModulo(plan, iSel, modSel.id, -1))}>◀ Mover</button>
+              <button type="button" className="h-9 px-3 rounded bg-white/10 hover:bg-white/25 disabled:opacity-30" disabled={j >= plan.paredes[iSel].modulos.length - 1} onClick={() => set(moverModulo(plan, iSel, modSel.id, 1))}>Mover ▶</button>
+              <button type="button" className="h-9 px-3 rounded bg-primary/40 hover:bg-primary/60 disabled:opacity-30 font-semibold" disabled={libre < 0.01 || modSel.ancho >= cat.max - 1e-9}
+                title="Agranda el módulo con lo que falta en la pared" onClick={() => set(setAnchoModulo(plan, iSel, modSel.id, Math.min(cat.max, modSel.ancho + libre)))}>Ampliar {libre > 0.005 ? `+${m2(Math.min(libre, cat.max - modSel.ancho))} m` : ""}</button>
+              {plan.paredes.length > 1 && (<><span className="text-white/60">Pasar a:</span>
+                {plan.paredes.map((pp, q) => q !== iSel && (
+                  <button key={q} type="button" className="h-9 px-3 rounded bg-white/10 hover:bg-white/25" onClick={() => { set(moverModuloA(plan, iSel, modSel.id, q, plan.paredes[q].modulos.length)); setActiva(q); }}>{pp.nombre}</button>
+                ))}</>)}
+              <button type="button" className="h-9 px-3 rounded bg-red-900/40 hover:bg-red-900/70" onClick={() => { set(quitarModulo(plan, iSel, modSel.id)); setSel(null); }}>✕ Quitar</button>
+            </div>
+          </div>
+        );
+      })() : <p className="text-[11px] text-white/45">Toque un módulo en el dibujo o en la pared para cambiar su medida, moverlo, pasarlo de pared o quitarlo.</p>}
+
+      {/* A qué pared se agregan los módulos nuevos y cuánto falta en cada una */}
+      <div className="rounded-xl border-2 border-white/15 bg-black/20 p-3 space-y-2.5">
+        <p className="text-sm font-bold text-white">Agregar módulos a la pared:</p>
+        <div className="grid grid-cols-1 gap-2">
+          {plan.paredes.map((pp, q) => {
+            const rr = resumenPared(plan, q);
+            const pct = rr.util > 0 ? Math.min(100, (rr.suma / rr.util) * 100) : 0;
+            const col = rr.estado === "sobra" ? "bg-red-500" : rr.estado === "ok" ? "bg-emerald-500" : "bg-amber-500";
+            const tc = rr.estado === "sobra" ? "text-red-300" : rr.estado === "ok" ? "text-emerald-300" : "text-amber-300";
+            const txt = rr.estado === "sobra" ? `Te pasas ${m2(-rr.libre)} m` : rr.estado === "ok" ? "Completo ✓" : `FALTAN ${m2(rr.libre)} m`;
+            return (
+              <button key={q} type="button" onClick={() => setActiva(q)} className={`w-full text-left rounded-xl border-2 px-3 py-2.5 ${q === activa ? "bg-primary/25 border-primary" : "border-white/15 hover:border-white/30"}`}>
+                <span className="flex items-center justify-between gap-2"><span className="text-sm font-bold text-white">{q === activa ? "● " : "○ "}{pp.nombre}</span><span className="text-xs text-white/60">útil {m2(rr.util)} m · lleva {m2(rr.suma)}</span></span>
+                <span className="flex justify-between text-xs mt-1"><span className="text-white/60">de piso a techo</span><span className={`font-bold ${tc}`}>{txt}</span></span>
+                <span className="block h-2 rounded bg-white/10 overflow-hidden mt-1"><span className={`block h-full ${col}`} style={{ width: `${pct}%` }} /></span>
+              </button>
+            );
+          })}
+        </div>
+        {plan.paredes.map((pp, q) => {
+          const rr = resumenPared(plan, q);
+          if (Math.abs(rr.libre) < 0.005 || Math.abs(rr.libre) > 0.15) return null;
+          const c = candidato(q, rr.libre);
+          return (
+            <div key={`aj${q}`} className="rounded-lg border border-amber-400/40 bg-amber-900/15 p-2 text-xs text-white/80 flex flex-wrap items-center gap-2">
+              <span className="flex-1 min-w-[150px]">Centímetros sueltos en {pp.nombre}: {rr.libre > 0 ? `faltan ${m2(rr.libre)} m` : `te pasas ${m2(-rr.libre)} m`}</span>
+              {c ? <button type="button" className="h-8 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold"
+                onClick={() => set(setAnchoModulo(plan, q, c.id, c.ancho + rr.libre))}>{rr.libre > 0 ? "Sumar" : "Restar"} {m2(Math.abs(rr.libre))} m a {CATALOGO_CLOSET_POR_CLAVE[c.key].short} ({m2(c.ancho)} → {m2(c.ancho + rr.libre)})</button>
+                : <span className="text-amber-300">Ningún módulo se puede ajustar: cambie el largo de la pared o la medida de uno.</span>}
+            </div>
+          );
+        })}
+        <p className="text-xs text-white/55">Los módulos nuevos se agregan a la pared elegida ({nombreP(Math.min(activa, plan.paredes.length - 1))}). Siempre quedan pegados, uno tras otro.</p>
+      </div>
+
+      {/* Tarjetas de módulos */}
+      {GRUPOS.map((g) => (
+        <div key={g.t} className="space-y-2">
+          <div className="rounded-lg px-3 py-2 bg-teal-900/60 border border-primary/50 text-sm font-bold uppercase tracking-wider text-teal-100">{g.t}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {g.keys.map((key) => {
+              const cat = CATALOGO_CLOSET_POR_CLAVE[key]; if (!cat) return null;
+              const cnt = cuenta(key);
+              const elegido = modSel?.key === key;
+              const curW = elegido ? modSel!.ancho : (defW[key] ?? cat.ancho);
+              return (
+                <div key={key} data-tarjeta={key} className={`relative rounded-xl border-2 p-3 flex flex-col gap-2.5 min-w-0 ${elegido ? "!border-cyan-300 !bg-cyan-900/55 ring-4 ring-cyan-300/70" : cnt > 0 ? "bg-teal-900/40 border-primary/70" : "bg-white/[0.04] border-white/15"}`}>
+                  {elegido && <span className="absolute -top-2.5 right-3 rounded-full bg-cyan-300 px-2 py-0.5 text-[10px] font-extrabold text-slate-900">● SELECCIONADO</span>}
+                  <div className="flex items-start gap-2 min-w-0"><IconoModulo k={key} /><span className="text-sm font-semibold text-white leading-snug break-words">{cat.label}</span></div>
+                  <div className="space-y-1">
+                    <span className={`text-xs ${elegido ? "text-cyan-200 font-semibold" : "text-white/70"}`}>{elegido ? "Medida del módulo seleccionado" : "Medida de los módulos nuevos"}</span>
+                    <div className="flex items-center gap-1">
+                      <Stepper valor={curW} min={cat.min} max={cat.max} onCambio={(v) => { if (elegido && iSel >= 0) set(setAnchoModulo(plan, iSel, modSel!.id, v)); else setDefW((d) => ({ ...d, [key]: v })); }} />
+                      <span className="text-xs text-white/60">m</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                    <button type="button" disabled={cnt === 0} onClick={() => quitarUno(key)} aria-label="Quitar uno" className="h-10 rounded-lg bg-white/10 hover:bg-white/25 text-lg font-bold text-white disabled:opacity-30">−</button>
+                    <span className={`min-w-[2rem] text-center font-mono text-lg ${cnt > 0 ? "text-white font-bold" : "text-white/40"}`}>{cnt}</span>
+                    <button type="button" onClick={() => agregar(key)} aria-label={`Agregar a ${nombreP(Math.min(activa, plan.paredes.length - 1))}`} className="h-10 rounded-lg bg-primary/40 hover:bg-primary/60 text-lg font-bold text-white">+</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      {esq.length > 0 && <p className="text-xs text-white/60">Los esquineros se eligen en cada esquina, más abajo (bloque ámbar).</p>}
+
       {plan.paredes.map((pared, i) => {
         const r = resumenPared(plan, i);
         return (
@@ -168,10 +351,10 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
                 </div>
                 {plan.esquinas[k]?.resolucion === "esquinero" && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <Select value={plan.esquinas[k].modulo?.key || "esquineroCuadrado"} onValueChange={(v) => set(setEsquina(plan, k, { moduloKey: v }))}>
-                      <SelectTrigger className="h-9 bg-card w-64"><SelectValue /></SelectTrigger>
-                      <SelectContent>{CATALOGO_CLOSET.filter((c) => c.esquina).map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}</SelectContent>
-                    </Select>
+                    {CATALOGO_CLOSET.filter((c) => c.esquina).map((c) => (
+                      <Button key={c.key} type="button" size="sm" variant={(plan.esquinas[k].modulo?.key || "esquineroCuadrado") === c.key ? "default" : "outline"} className="h-9"
+                        onClick={() => set(setEsquina(plan, k, { moduloKey: c.key }))}>{c.label}</Button>
+                    ))}
                     <Label className="text-xs text-white/70">Lado (m):</Label>
                     <InputM valorCm={Math.round(plan.esquinas[k].lado * 100)} onCm={(cm) => cm && set(setEsquina(plan, k, { lado: cm / 100 }))} className="h-9 w-24 bg-card" />
                   </div>
@@ -188,38 +371,24 @@ export function ClosetModulePlanner({ plan, alto, anchoTotal, onChange, doorType
                   <InputM valorCm={Math.round(pared.largo * 100)} onCm={(cm) => cm && set(setLargoPared(plan, i, cm / 100))} className="h-8 w-24 bg-card" />
                 </div>
               </div>
-              <VistaPared plan={plan} i={i} />
+              <VistaPared plan={plan} i={i} selId={selId} onPick={(id) => { setSel({ p: i, id }); setActiva(i); }} />
               <p className={`text-xs ${COLOR_ESTADO[r.estado]}`}>
                 Útil {fm(r.util * 100)} m · módulos {fm(r.suma * 100)} m ·{" "}
                 {r.estado === "ok" ? "cuadra exacto ✓" : r.estado === "falta" ? `quedan ${fm(r.libre * 100)} m por definir` : `se pasan ${fm(-r.libre * 100)} m`}
                 {(r.ini > 0 || r.fin > 0) && <span className="text-white/50"> (esquinas descuentan {fm((r.ini + r.fin) * 100)} m)</span>}
               </p>
 
-              {pared.modulos.map((mod, j) => {
-                const cat = CATALOGO_CLOSET_POR_CLAVE[mod.key];
-                return (
-                  <div key={mod.id} id={`closet-mod-${mod.id}`} onClick={() => { setSel({ p: i, id: mod.id }); setActiva(i); }} className={`flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 ${selId === mod.id ? "border-cyan-300 ring-2 ring-cyan-300/60" : "border-white/10"}`}>
-                    {selId === mod.id && <span className="text-[10px] font-bold text-cyan-300 w-full -mb-1">SELECCIONADO</span>}
-                    <span className="text-sm text-white/90 min-w-[150px] flex-1">{cat.label}</span>
-                    <div className="flex items-center gap-1"><span className="text-[11px] text-white/50">Ancho (m)</span>
-                      <InputM valorCm={Math.round(mod.ancho * 100)} onCm={(cm) => cm && set(setAnchoModulo(plan, i, mod.id, cm / 100))} className="h-8 w-20" /></div>
-                    {cat.params?.map((d) => (
-                      <div key={d.key} className="flex items-center gap-1"><span className="text-[11px] text-white/50">{d.label}</span>
-                        <Input type="number" min={d.min} max={d.max} value={mod.params?.[d.key] ?? d.def} className="h-8 w-16"
-                          onChange={(e) => set(setParamModulo(plan, i, mod.id, d.key, parseInt(e.target.value) || d.def))} /></div>
-                    ))}
-                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8" disabled={j === 0} onClick={() => set(moverModulo(plan, i, mod.id, -1))} aria-label="Mover a la izquierda"><ArrowLeft className="h-4 w-4" /></Button>
-                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8" disabled={j === pared.modulos.length - 1} onClick={() => set(moverModulo(plan, i, mod.id, 1))} aria-label="Mover a la derecha"><ArrowRight className="h-4 w-4" /></Button>
-                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-red-400" onClick={() => set(quitarModulo(plan, i, mod.id))} aria-label="Quitar módulo"><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                );
-              })}
-              <div className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-white/60" />
-                <Select value="" onValueChange={(v) => set(agregarModulo(plan, i, v))}>
-                  <SelectTrigger className="h-9 bg-card w-72"><SelectValue placeholder={`Agregar módulo a ${pared.nombre}…`} /></SelectTrigger>
-                  <SelectContent>{CATALOGO_CLOSET.filter((c) => !c.esquina).map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}</SelectContent>
-                </Select>
+              <div className="flex flex-wrap gap-1.5">
+                {pared.modulos.map((mod) => {
+                  const cat = CATALOGO_CLOSET_POR_CLAVE[mod.key];
+                  return (
+                    <button key={mod.id} type="button" id={`closet-mod-${mod.id}`} onClick={(e) => { e.stopPropagation(); setSel({ p: i, id: mod.id }); setActiva(i); }}
+                      className={`rounded-lg border px-2 py-1 text-xs ${selId === mod.id ? "border-cyan-300 bg-cyan-900/55 ring-2 ring-cyan-300/60 text-white font-bold" : "border-white/15 bg-white/[0.05] text-white/80 hover:bg-white/10"}`}>
+                      {cat.short} · {m2(mod.ancho)} m
+                    </button>
+                  );
+                })}
+                {pared.modulos.length === 0 && <span className="text-xs text-white/50">Sin módulos: elija uno de las tarjetas de arriba.</span>}
               </div>
             </div>
           </Fragment>

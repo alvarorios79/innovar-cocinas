@@ -205,21 +205,29 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
         </div>
 
         <div className="space-y-6">
-          {/* Tipo de Closet */}
+          {/* Tipo de Closet: primero cómo cierra (puertas o abierto/vestier) y luego la gama */}
           <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/25">
-            <h5 className="font-semibold text-blue-300 mb-3">Tipo de Closet</h5>
-            <Select value={type} onValueChange={(value) => setType(value as ClosetConfig["type"])}>
-              <SelectTrigger className="h-10 bg-card">
-                <SelectValue placeholder="Selecciona el tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(CLOSET_TYPES).map(([key, info]) => (
-                  <SelectItem key={key} value={key}>
-                    {info.label} - ${((getPrice(CLOSET_CODES[key]) || info.price) / 1000).toFixed(0)}k/M²
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <h5 className="font-semibold text-blue-300 mb-3">1. Tipo de closet</h5>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {([["corredizas", "Puertas corredizas", "Closet cerrado; las puertas se deslizan"], ["batientes", "Puertas batientes", "Closet cerrado; las puertas abren hacia afuera"], ["abierto", "Abierto / Vestier", "Sin puertas, con regrueso en los cantos"]] as const).map(([k, t, d]) => (
+                <button key={k} type="button" onClick={() => { setDoorType(k); if (k === "abierto") setType("deluxe"); }}
+                  className={`text-left rounded-xl border-2 p-3 min-h-[76px] transition-colors ${doorType === k ? "border-cyan-300 bg-cyan-900/40 ring-2 ring-cyan-300/50" : "border-white/15 bg-white/[0.04] hover:border-white/35"}`}>
+                  <span className="block text-sm font-bold text-white">{doorType === k ? "● " : "○ "}{t}</span>
+                  <span className="block text-xs text-white/65 mt-1">{d}</span>
+                </button>
+              ))}
+            </div>
+            <h6 className="text-sm font-semibold text-blue-300 mt-4 mb-2">Gama (calidad)</h6>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {Object.entries(CLOSET_TYPES).map(([key, info]) => (
+                <button key={key} type="button" onClick={() => setType(key as ClosetConfig["type"])}
+                  className={`text-left rounded-xl border-2 p-3 transition-colors ${type === key ? "border-cyan-300 bg-cyan-900/40 ring-2 ring-cyan-300/50" : "border-white/15 bg-white/[0.04] hover:border-white/35"}`}>
+                  <span className="block text-sm font-bold text-white">{info.label.replace("Closet ", "")}</span>
+                  <span className="block text-xs text-white/70">${((getPrice(CLOSET_CODES[key]) || info.price) / 1000).toFixed(0)}k/M²</span>
+                  <span className="block text-[11px] text-white/50 mt-0.5">{info.description}</span>
+                </button>
+              ))}
+            </div>
             {doorType === "abierto" && (
               <p className="mt-2 text-xs text-amber-300">Concepto abierto (vestier): sin puertas y con regrueso. Por defecto se cobra en la gama más alta (Deluxe); si el cliente pide menos calidad, puedes elegir Premium o Estándar aquí. La luz LED se cobra aparte.</p>
             )}
@@ -349,27 +357,6 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
               {lineasAdicUI.some((l) => l.precio <= 0) && <p className="text-xs text-amber-300">Hay adicionales sin precio: póngalo en Motor de Cotización → Closets para que se cobren.</p>}
             </div>
           )}
-
-          {/* Tipo de Puertas */}
-          <div className="bg-white/[0.03] p-4 rounded-lg border border-[rgba(106,207,199,0.12)]">
-            <div className="flex items-center gap-2 mb-3">
-              <DoorOpen className="h-4 w-4 text-white/60" />
-              <h5 className="font-semibold text-white/85">Tipo de Puertas</h5>
-            </div>
-            <Select value={doorType} onValueChange={(value) => {
-              setDoorType(value as ClosetConfig["doorType"]);
-              if (value === "abierto") setType("deluxe"); // el concepto abierto (vestier) arranca en la gama más alta, pero se puede bajar a mano
-            }}>
-              <SelectTrigger className="h-10 bg-card">
-                <SelectValue placeholder="Selecciona el tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="corredizas">Puertas Corredizas</SelectItem>
-                <SelectItem value="batientes">Puertas Batientes</SelectItem>
-                <SelectItem value="abierto">Concepto abierto (sin puertas y regruesado)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
 
           {/* Accesorios del closet */}
           <div className="bg-blue-500/10 p-4 rounded-lg border border-blue-500/25">

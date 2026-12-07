@@ -134,9 +134,10 @@ export interface PiedraPared {
 /** Fondo del mueble inferior: la piedra pasa de aquí = voladizo (la pared se trata como una isla pegada). */
 export const FONDO_MUEBLE_CM = 60;
 
-/** ¿Esta pared tiene algo marcado (fondo ancho, laterales, regrueso o salpicadero)? Si no, se cobra como el resto del mesón. */
+/** ¿Esta pared tiene profundidad propia (fondo ancho, laterales o regrueso)? Si no, se cobra como el resto del mesón.
+ *  El salpicadero alto es un concepto APARTE (`salpicaderoAlto`): no cambia la profundidad ni el cobro del mesón. */
 export function paredConPiedraPropia(e: PiedraPared | undefined | null): boolean {
-  return !!e && ((Number(e.fondoCm) || 0) > FONDO_MUEBLE_CM || (Number(e.laterales) || 0) > 0 || !!e.regrueso || !!e.salpicaderoAlto);
+  return !!e && ((Number(e.fondoCm) || 0) > FONDO_MUEBLE_CM || (Number(e.laterales) || 0) > 0 || !!e.regrueso);
 }
 
 /**
@@ -181,8 +182,16 @@ export function piedraMesonPrincipal(ct: any, metros: number, metrosPorPared?: R
       total += Math.max(0, Math.min(2, Math.round(Number(e.laterales) || 0))) * LATERAL_ML * pp;
       if (e.regrueso) total += LATERAL_ML * base;
     }
-    if (e.salpicaderoAlto) {
-      total += mm * pp;
+  }
+  // Salpicadero alto por pared: concepto independiente de la profundidad. Se cobra por el metraje de la pared
+  // con el precio general del mesón (sin el recargo de fondo ancho de esa pared) + sus laterales de cierre.
+  if (ct.porPared && metrosPorPared) {
+    const sumAll = Object.keys(ct.porPared).reduce((a, k) => a + (ct.porPared[k]?.salpicaderoAlto ? (Number(metrosPorPared[k]) || 0) : 0), 0);
+    const fs = sumAll > metros && sumAll > 0 ? Math.max(0, metros) / sumAll : 1;
+    for (const k of Object.keys(ct.porPared)) {
+      const e = ct.porPared[k] as PiedraPared;
+      if (!e?.salpicaderoAlto) continue;
+      total += (Number(metrosPorPared[k]) || 0) * fs * precio;
       total += Math.max(0, Math.min(2, Math.round(Number(e.lateralesSalpicadero) || 0))) * 0.62 * base;
     }
   }
@@ -195,7 +204,7 @@ export function textoMesonPorPared(ct: any, nombres: Record<string, string>): st
   if (!ct?.porPared) return out;
   for (const k of Object.keys(ct.porPared).sort()) {
     const e = ct.porPared[k] as PiedraPared;
-    if (!paredConPiedraPropia(e)) continue;
+    if (!paredConPiedraPropia(e) && !e.salpicaderoAlto) continue;
     const nom = `Pared ${nombres[k] ?? k}`;
     const fondo = Number(e.fondoCm) || 0;
     const partes: string[] = [];

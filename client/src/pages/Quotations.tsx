@@ -3852,8 +3852,7 @@ export default function Quotations() {
                                   <div className="rounded-lg border border-[rgba(106,207,199,0.18)] p-3 space-y-3 bg-black/10">
                                     <p className="text-xs font-semibold text-white/85">Piedra por pared</p>
                                     <p className="text-[11px] text-white/45">
-                                      Si una pared lleva el mesón más ancho (más de {FONDO_MUEBLE_CM} cm), crece solo la piedra: el mueble de abajo sigue en {FONDO_MUEBLE_CM} cm y la piedra sobresale como una isla pegada.
-                                      Desde ahí puedes marcar laterales y regrueso. El salpicadero alto de 60 cm lo marcas en las paredes que lo lleven.
+                                      Son dos cosas independientes: el salpicadero alto (qué paredes lo llevan) y la profundidad del mesón (el mueble de abajo sigue en {FONDO_MUEBLE_CM} cm; crece solo la piedra).
                                     </p>
                                     {legacy && (
                                       <div className="text-[11px] text-amber-300 flex flex-wrap items-center gap-2">
@@ -3864,18 +3863,17 @@ export default function Quotations() {
                                         </button>
                                       </div>
                                     )}
-                                    {ids.map((i) => {
-                                      const pp: any = kc.countertop.porPared?.[i] || {};
-                                      const fondo = Number(pp.fondoCm) || 0;
-                                      const ancho = fondo > FONDO_MUEBLE_CM;
-                                      return (
-                                        <div key={i} className="rounded border border-white/10 p-2 space-y-2">
-                                          <p className="text-xs text-white/80">Pared {nom[i]} <span className="text-white/45">· {String(mp[i] ?? 0)} m de piedra</span></p>
-                                          <div className="flex flex-wrap items-center gap-3">
-                                            <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                                    {/* BLOQUE 1: salpicadero alto (independiente de la profundidad del mesón) */}
+                                    <div className="rounded border border-white/10 p-2 space-y-2">
+                                      <p className="text-xs font-semibold text-white/85">Salpicadero alto (60 cm) <span className="font-normal text-white/45">· marca las paredes que lo llevan</span></p>
+                                      {ids.map((i) => {
+                                        const pp: any = kc.countertop.porPared?.[i] || {};
+                                        return (
+                                          <div key={i} className="flex flex-wrap items-center gap-3">
+                                            <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer min-w-[190px]">
                                               <input type="checkbox" className="h-4 w-4 accent-green-500" disabled={legacy}
                                                 checked={!!pp.salpicaderoAlto} onChange={(e) => set(i, { salpicaderoAlto: e.target.checked, ...(e.target.checked ? {} : { lateralesSalpicadero: 0 }) })} />
-                                              Salpicadero alto
+                                              Pared {nom[i]} <span className="text-white/45">· {String(mp[i] ?? 0)} m</span>
                                             </label>
                                             {pp.salpicaderoAlto && !legacy && (
                                               <label className="flex items-center gap-1 text-xs text-white/60">Laterales del salpicadero:
@@ -3889,34 +3887,50 @@ export default function Quotations() {
                                                 </Select>
                                               </label>
                                             )}
-                                            <label className="flex items-center gap-1 text-xs text-white/60">Fondo de la piedra (cm):
-                                              <NumberField type="number" step="5" placeholder={String(FONDO_MUEBLE_CM)} value={pp.fondoCm ?? ""}
-                                                onChange={(e) => { const v = parseFloat(e.target.value); set(i, { fondoCm: Number.isFinite(v) && v > 0 ? v : undefined }); }}
-                                                className="h-7 w-20 text-xs bg-card border-[rgba(106,207,199,0.18)]" />
-                                            </label>
                                           </div>
-                                          {ancho && (
-                                            <div className="flex flex-wrap items-center gap-3 pl-1">
-                                              <span className="text-[11px] text-white/45">La piedra sobresale {Math.round((fondo - FONDO_MUEBLE_CM) * 10) / 10} cm del mueble (como isla). Marca lo que lleve:</span>
-                                              <label className="flex items-center gap-1 text-xs text-white/60">Laterales en piedra:
-                                                <Select value={String(pp.laterales || 0)} onValueChange={(v) => set(i, { laterales: parseInt(v) || 0 })}>
-                                                  <SelectTrigger className="h-7 w-24 text-xs"><SelectValue /></SelectTrigger>
-                                                  <SelectContent>
-                                                    <SelectItem value="0">Ninguno</SelectItem>
-                                                    <SelectItem value="1">1 lateral</SelectItem>
-                                                    <SelectItem value="2">2 laterales</SelectItem>
-                                                  </SelectContent>
-                                                </Select>
-                                              </label>
-                                              <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer">
-                                                <input type="checkbox" className="h-4 w-4 accent-green-500" checked={!!pp.regrueso} onChange={(e) => set(i, { regrueso: e.target.checked })} />
-                                                Regrueso adicional
+                                        );
+                                      })}
+                                    </div>
+                                    {/* BLOQUE 2: profundidad del mesón (voladizo): solo crece la piedra */}
+                                    <div className="rounded border border-white/10 p-2 space-y-2">
+                                      <p className="text-xs font-semibold text-white/85">Profundidad del mesón <span className="font-normal text-white/45">· si pasa de {FONDO_MUEBLE_CM} cm la piedra sobresale como una isla pegada</span></p>
+                                      {ids.map((i) => {
+                                        const pp: any = kc.countertop.porPared?.[i] || {};
+                                        const fondo = Number(pp.fondoCm) || 0;
+                                        const ancho = fondo > FONDO_MUEBLE_CM;
+                                        return (
+                                          <div key={i} className="space-y-1">
+                                            <div className="flex flex-wrap items-center gap-3">
+                                              <span className="text-xs text-white/80 min-w-[190px]">Pared {nom[i]} <span className="text-white/45">· {String(mp[i] ?? 0)} m</span></span>
+                                              <label className="flex items-center gap-1 text-xs text-white/60">Fondo de la piedra (cm):
+                                                <NumberField type="number" step="5" placeholder={String(FONDO_MUEBLE_CM)} value={pp.fondoCm ?? ""}
+                                                  onChange={(e) => { const v = parseFloat(e.target.value); set(i, { fondoCm: Number.isFinite(v) && v > 0 ? v : undefined }); }}
+                                                  className="h-7 w-20 text-xs bg-card border-[rgba(106,207,199,0.18)]" />
                                               </label>
                                             </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
+                                            {ancho && (
+                                              <div className="flex flex-wrap items-center gap-3 pl-1">
+                                                <span className="text-[11px] text-white/45">Sobresale {Math.round((fondo - FONDO_MUEBLE_CM) * 10) / 10} cm del mueble. Marca lo que lleve:</span>
+                                                <label className="flex items-center gap-1 text-xs text-white/60">Laterales en piedra:
+                                                  <Select value={String(pp.laterales || 0)} onValueChange={(v) => set(i, { laterales: parseInt(v) || 0 })}>
+                                                    <SelectTrigger className="h-7 w-24 text-xs"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                      <SelectItem value="0">Ninguno</SelectItem>
+                                                      <SelectItem value="1">1 lateral</SelectItem>
+                                                      <SelectItem value="2">2 laterales</SelectItem>
+                                                    </SelectContent>
+                                                  </Select>
+                                                </label>
+                                                <label className="flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                                                  <input type="checkbox" className="h-4 w-4 accent-green-500" checked={!!pp.regrueso} onChange={(e) => set(i, { regrueso: e.target.checked })} />
+                                                  Regrueso adicional
+                                                </label>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
                                     <p className="text-[11px] text-white/45">
                                       Los superiores van siempre sobre el salpicadero (llega a 1,50 m). Con un espacio de {altoEsp.toFixed(2)} m, la altura libre para superiores o para el diseño es de {Math.max(0, altoEsp - 1.5).toFixed(2)} m.
                                     </p>

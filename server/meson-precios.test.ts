@@ -127,5 +127,13 @@ describe("Mesones: una sola fuente de precios", () => {
       const t = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90 }, "1": { fondoCm: 90 } } }), 2, { "0": 3, "1": 3 });
       expect(t).toBeCloseTo(2 * base * 1.3, 0);
     });
+    it("el salpicadero alto es independiente del fondo: no lleva el recargo de fondo ancho", () => {
+      const sin = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90 } } }), 3, { "0": 3 });
+      const con = piedraMesonPrincipal(ct({ porPared: { "0": { fondoCm: 90, salpicaderoAlto: true } } }), 3, { "0": 3 });
+      const solo = piedraMesonPrincipal(ct({ porPared: { "0": { salpicaderoAlto: true } } }), 3, { "0": 3 });
+      const base = piedraMesonPrincipal(ct({}), 3, {});
+      expect(con - sin).toBeCloseTo(base, 0);      // 3 m de salpicadero a precio normal
+      expect(solo).toBeCloseTo(base * 2, 0);        // sin fondo ancho: mesón + salpicadero
+    });
   });
 });

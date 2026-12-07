@@ -78,8 +78,20 @@ export function QuotationGroupCard({
     },
   });
 
+  // El enlace se guarda ANTES de abrir WhatsApp (si no, un enlace enviado sin volver a esta pantalla queda «no válido»)
+  const reserveShareLink = trpc.quotations.reserveShareLink.useMutation({
+    onSuccess: () => { utils.quotations.listPaginatedGrouped.invalidate(); },
+    onError: () => {
+      toast.error("No se pudo guardar el enlace de la cotización", {
+        description: "Vuelve a tocar WhatsApp antes de enviar el mensaje; si no, el cliente verá «enlace no válido».",
+        duration: 20000,
+      });
+    },
+  });
+
   const sendWhatsApp = trpc.quotations.sendByWhatsApp.useMutation({
     onSuccess: () => {
+      utils.quotations.listPaginatedGrouped.invalidate();
       toast.success("PDF generado y cotización marcada como enviada ✅");
     },
     onError: (error: any) => {
@@ -421,7 +433,11 @@ export function QuotationGroupCard({
                   return;
                 }
                 // Generar token y abrir WhatsApp sincrónicamente (nunca bloqueado por popup blocker)
-                const tok = crypto.randomUUID().replace(/-/g, '');
+                // Se conserva el enlace de la cotización si ya tiene (un solo enlace permanente); si no, se crea uno
+                // y se guarda en el servidor YA, antes de abrir WhatsApp.
+                const tokExistente = (selectedVersion as any).publicToken as string | null | undefined;
+                const tok = tokExistente || crypto.randomUUID().replace(/-/g, '');
+                if (!tokExistente) reserveShareLink.mutate({ id: selectedVersion.id, publicToken: tok });
                 const publicLink = `https://innovar-cocinas.onrender.com/cotizacion?token=${tok}`;
                 const rawPh = client.whatsappPhone.replace(/\D/g, '');
                 const ph = rawPh.length > 10 ? rawPh : '57' + rawPh;

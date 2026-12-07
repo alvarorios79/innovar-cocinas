@@ -1078,6 +1078,22 @@ export const quotationsRouter = router({
         }
       }),
 
+    // Guarda el enlace público ANTES de abrir WhatsApp: así el enlace que recibe el cliente ya existe aunque
+    // quien envía no vuelva a la pantalla del CRM (antes se guardaba solo al volver y el cliente veía «Enlace no válido»).
+    reserveShareLink: protectedProcedure
+      .input(z.object({ id: z.number(), publicToken: z.string().min(16).max(64) }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin" && ctx.user.role !== "comercial") {
+          throw new TRPCError({ code: "FORBIDDEN" });
+        }
+        const quotation = await db.getQuotationById(input.id);
+        if (!quotation) throw new TRPCError({ code: "NOT_FOUND" });
+        if (quotation.publicToken !== input.publicToken) {
+          await db.updateQuotation(input.id, { publicToken: input.publicToken });
+        }
+        return { publicToken: input.publicToken };
+      }),
+
     // Enviar cotización por WhatsApp
     sendByWhatsApp: protectedProcedure
       .input(z.object({ id: z.number(), publicToken: z.string().optional() }))
@@ -1106,7 +1122,7 @@ export const quotationsRouter = router({
         try {
           // ── PASO 1: Guardar token PRIMERO — el link siempre funciona aunque PDF falle
           const { randomUUID } = await import("crypto");
-          const publicToken = input.publicToken || randomUUID().replace(/-/g, '');
+          const publicToken = input.publicToken || quotation.publicToken || randomUUID().replace(/-/g, '');
           await db.updateQuotation(input.id, {
             status: "sent",
             publicToken,

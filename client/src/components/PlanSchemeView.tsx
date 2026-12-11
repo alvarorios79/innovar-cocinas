@@ -5,7 +5,8 @@ import type { SchemeData, SchemeBlock } from "@shared/kitchenPlanScheme";
 const S = 100;        // unidades por metro dentro del dibujo (el SVG se ajusta al ancho disponible)
 const LANE = 64;      // alto de cada línea
 const GAP = 8;        // franja entre superiores e inferiores
-const TOP = 22;       // espacio para el título de la pared
+const TOP = 22;
+const PX_ESCALA = 1.15; // tope de tamaño: ~115 px por metro, igual en todas las paredes (antes una pared corta se estiraba a todo el ancho)       // espacio para el título de la pared
 
 const COLORS = {
   upper: { fill: "rgba(126,87,194,0.35)", stroke: "#B39DDB", text: "#EDE7F6" },
@@ -54,7 +55,7 @@ export function PlanSchemeView({ scheme, showPaint = true }: { scheme: SchemeDat
         for (let m = 0; m <= wall.extent + 0.001; m += 0.5) ticks.push(m);
         return (
           <div key={i} className="overflow-x-auto">
-            <svg viewBox={`-8 0 ${width} ${height}`} width="100%" style={{ minWidth: Math.min(width, 520) }} role="img" aria-label={`Esquema ${wall.name}`}>
+            <svg viewBox={`-8 0 ${width} ${height}`} width="100%" style={{ maxWidth: Math.round(width * PX_ESCALA), minWidth: Math.min(width, 520) }} role="img" aria-label={`Esquema ${wall.name}`}>
               <defs>
                 <pattern id="schemeHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.28)" strokeWidth="2" />

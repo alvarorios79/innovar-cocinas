@@ -398,7 +398,7 @@ export function QuotationGroupCard({
           </span>
 
           {/* SECUNDARIOS */}
-          {isActiveVersion && !group.activeVersion.projectId && (
+          {isActiveVersion && !group.activeVersion.projectId && !(group as any).hasProject && (
             <Button
               size="sm"
               className="text-xs py-1 px-2 h-7 gap-1 bg-green-600 hover:bg-green-700 text-white"

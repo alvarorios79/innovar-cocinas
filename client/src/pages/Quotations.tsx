@@ -642,10 +642,15 @@ export default function Quotations() {
     if (av.status === 'rejected') return 'rechazadas';
     // Cerradas — proyecto en cierre contable confirmado
     if (!!group.projectAccountingClosureId) return 'cerradas';
+    // Una versión nueva (V2, V3…) de una cotización que YA tiene proyecto y alguna versión aprobada es un
+    // AJUSTE de lo aprobado, no una cotización nueva: se clasifica como aprobada aunque la versión esté en borrador.
+    const esAjusteDeAprobada = !!group.hasProject && av.status !== 'approved' &&
+      (group.versions ?? []).some((v: any) => v.status === 'approved');
+    const aprobada = av.status === 'approved' || esAjusteDeAprobada;
     // Completadas — aprobada y proyecto entregado
-    if (av.status === 'approved' && group.projectStatus === 'entregado') return 'completadas';
+    if (aprobada && group.projectStatus === 'entregado') return 'completadas';
     // Activas — aprobadas con proyecto en curso
-    if (av.status === 'approved') return 'activas';
+    if (aprobada) return 'activas';
     // isArchived=1 — descartadas manualmente (después de verificar approved)
     if (av.isArchived === 1) return 'sin_respuesta';
     const createdDate = new Date(av.createdAt);

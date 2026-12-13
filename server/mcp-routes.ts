@@ -22,6 +22,8 @@ import { z } from "zod";
 const SERVER_INFO = { name: "innovar-crm", version: "1.0.0" };
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+import { productoSchema, armarProducto } from "./mcp-productos";
+
 const tipoTrabajo = z.enum(["cocina", "closet", "puertas", "centro_tv", "mueble_bano", "otro"]);
 
 const crearClienteSchema = z.object({
@@ -46,6 +48,9 @@ const opcionesCocinaShape = {
   }).optional().describe("Módulos altos que lleva la cocina; descuentan metros lineales y suman su precio"),
   incluir_transporte: z.boolean().optional().describe("true para sumar transporte e imprevistos"),
   desmonte: z.boolean().optional().describe("true si hay que desmontar la cocina existente"),
+  alto_brillo: z.boolean().optional().describe("true = pintura poliuretano alto brillo en todas las puertas y tapas. La distribución de módulos se estima automáticamente (la final la define el diseñador)"),
+  puertas_aluminio: z.array(z.object({ alto_m: z.number().positive(), ancho_m: z.number().positive(), cantidad: z.number().int().min(1).optional() })).optional().describe("Puertas de aluminio con vidrio ahumado"),
+  led_alacenas_metros: z.number().nonnegative().optional().describe("Metros de LED dentro de las alacenas (acabados especiales)"),
 };
 
 const listarLevantamientosSchema = z.object({
@@ -67,6 +72,7 @@ const crearCotizacionSchema = z.object({
     levantamiento_id: z.number().int().describe("ID del levantamiento del que se toman las medidas de la cocina"),
     ...opcionesCocinaShape,
   }).optional().describe("Si se da, se agrega como PRIMER ítem la cocina integral calculada con el Motor de precios a partir de las medidas del levantamiento (mismo cobro que el CRM, sin pintado alto brillo ni acabados especiales)"),
+  productos: z.array(productoSchema).optional().describe("Otros productos calculados con el Motor de precios: closet (desde levantamiento), puertas, centro_tv, mueble_bano, mesones, pieza_cocina, herrajes. Cada uno es un ítem"),
   items: z.array(z.object({
     descripcion: z.string().min(3).describe("Qué incluye este ítem (ej. «Cocina integral en L, 4,2 m, acabado Premium»)"),
     cantidad: z.number().positive().default(1).describe("Cantidad (1 por defecto)"),
@@ -92,6 +98,26 @@ type Herramienta = { name: string; title: string; description: string; schema: z
 
 const pesos = (n: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(n);
 
+/** Arma TODOS los ítems de una cotización (cocina desde levantamiento + productos del Motor + ítems a mano). No escribe nada. */
+async function armarItems(a: any, caller: any): Promise<any[]> {
+  const items: any[] = [];
+  const leer = (id: number) => caller.technicalVisits.getById({ visitId: id });
+  if (a.cocina_desde_levantamiento) {
+    const { levantamiento_id, ...op } = a.cocina_desde_levantamiento;
+    const v: any = await leer(levantamiento_id);
+    const est = await (await import("./mcp-cocina")).estimarCocina(v.measurements || {}, op);
+    items.push({ itemType: "cocina", description: est.descripcion, quantity: "1", totalPrice: est.total, includesFixedCosts: est.includesFixedCosts, fixedCostsAmount: est.fixedCostsAmount, kitchenConfig: est.kitchenConfig });
+  }
+  for (const prod of a.productos || []) items.push(...(await armarProducto(prod, leer)));
+  (a.items || []).forEach((it: any) => items.push({
+    itemType: a.tipo_producto || "otro", description: it.descripcion, quantity: String(it.cantidad ?? 1),
+    unitPrice: String(it.valor_unitario), totalPrice: Math.round((it.cantidad ?? 1) * it.valor_unitario),
+  }));
+  if (!items.length) throw new Error("Falta al menos un ítem, producto o cocina_desde_levantamiento.");
+  return items.map((it, i) => ({ ...it, itemNumber: i + 1 }));
+}
+
+const VALIDOS = ["cocina", "closet", "puerta", "centro_tv", "herrajes", "mesones", "mueble_cocina", "acabados_especiales", "otro"];
 const HERRAMIENTAS: Herramienta[] = [
   {
     name: "crear_cliente",
@@ -171,34 +197,29 @@ const HERRAMIENTAS: Herramienta[] = [
     },
   },
   {
+    name: "estimar_cotizacion",
+    title: "Estimar cotización (sin crear)",
+    description: "SOLO LECTURA (no crea nada). Recibe lo mismo que crear_cotizacion y devuelve cada ítem con su precio y el total, calculados con el Motor de precios del CRM, para revisarlos antes de crearla.",
+    schema: crearCotizacionSchema.omit({ cliente_id: true }).extend({ cliente_id: z.number().int().optional() }),
+    async run(a: any, caller) {
+      const items = await armarItems(a, caller);
+      const sub = items.reduce((t, it) => t + it.totalPrice, 0);
+      const desc = sub * ((a.descuento_porcentaje || 0) / 100);
+      const iva = a.incluye_iva ? (sub - desc) * 0.19 : 0;
+      return JSON.stringify({ items: items.map((it) => ({ n: it.itemNumber, tipo: it.itemType, descripcion: it.description, total: it.totalPrice, total_formateado: pesos(it.totalPrice), desglose: it.kitchenConfig?.desglose })), subtotal: Math.round(sub), descuento: Math.round(desc), iva: Math.round(iva), total: Math.round(sub - desc + iva), total_formateado: pesos(sub - desc + iva) }, null, 2);
+    },
+  },
+  {
     name: "crear_cotizacion",
     title: "Crear cotización",
-    description: "Crea una cotización en BORRADOR para un cliente existente. Dos formas, combinables: (1) cocina_desde_levantamiento: arma la cocina integral con el Motor de precios a partir de las medidas de un levantamiento (el levantamiento NO se modifica); (2) items escritos a mano (descripción, cantidad y valor). Queda visible en la pantalla Cotizaciones del CRM para revisarla, ajustarla y enviarla. No la envía al cliente.",
+    description: "Crea una cotización en BORRADOR para un cliente existente. Se puede armar con: (1) cocina_desde_levantamiento: cocina integral con el Motor de precios a partir de las medidas de un levantamiento (con mesón, isla, barra, LED, alto brillo, puertas de aluminio, LED de alacenas, desmonte); (2) productos: closet (desde levantamiento), puertas, centro_tv, mueble_bano, mesones, pieza_cocina y herrajes, todos con el mismo cálculo de la pantalla Cotizaciones; (3) items escritos a mano. El levantamiento NO se modifica. Queda visible en la pantalla Cotizaciones del CRM para revisarla, ajustarla y enviarla. No la envía al cliente.",
     schema: crearCotizacionSchema,
     async run(a: z.infer<typeof crearCotizacionSchema>, caller, actor) {
-      const items: any[] = [];
-      if (a.cocina_desde_levantamiento) {
-        const { levantamiento_id, ...op } = a.cocina_desde_levantamiento;
-        const v: any = await caller.technicalVisits.getById({ visitId: levantamiento_id });
-        const est = await (await import("./mcp-cocina")).estimarCocina(v.measurements || {}, op);
-        items.push({
-          itemNumber: 1, itemType: "cocina", description: est.descripcion, quantity: "1", totalPrice: est.total,
-          includesFixedCosts: est.includesFixedCosts, fixedCostsAmount: est.fixedCostsAmount, kitchenConfig: est.kitchenConfig,
-        });
-      }
-      if (!items.length && !a.items.length) throw new Error("Falta al menos un ítem o cocina_desde_levantamiento.");
-      a.items.forEach((it) => items.push({
-        itemNumber: items.length + 1,
-        itemType: a.tipo_producto || "otro",
-        description: it.descripcion,
-        quantity: String(it.cantidad ?? 1),
-        unitPrice: String(it.valor_unitario),
-        totalPrice: Math.round((it.cantidad ?? 1) * it.valor_unitario),
-      }));
+      const items = await armarItems(a, caller);
       const r: any = await caller.quotations.create({
         clientId: a.cliente_id,
         vendorName: actor.name || "Innovar",
-        productType: a.cocina_desde_levantamiento ? "cocina" : (a.tipo_producto || "otro"),
+        productType: ((VALIDOS.includes(items[0].itemType) ? items[0].itemType : "otro") as any),   // como hace la pantalla: el del primer ítem
         discountPercent: a.descuento_porcentaje ?? 0,
         includeIva: a.incluye_iva ?? false,
         generalNotes: a.notas,

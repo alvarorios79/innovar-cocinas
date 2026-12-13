@@ -17,6 +17,7 @@ import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLo
 import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
 import { mesonMetrosPorPared } from "@shared/cocinaParedes";
+import { calcularCocina, mlSueltoDe, planPaintedQtys, syncPlanPaint, mesonMetrosPorParedDe } from "@shared/motorCotizacion";
 import { FONDO_MUEBLE_CM, textoMesonPorPared } from "@shared/mesonPrecios";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
 import { LavaplatosSelector } from "@/components/LavaplatosSelector";
@@ -148,25 +149,6 @@ function LevantamientoDelMedidor({ medidas }: { medidas: Record<string, any> }) 
   );
 }
 
-// Cantidades de pintura alto brillo para cobrar: con el plano de módulos activo salen del plano; si no, de lo que se escribió
-function planPaintedQtys(config: any): any {
-  if (config?.modulePlan?.enabled) {
-    const res = computePlan(config.modulePlan, config);
-    const pr = res.priced;
-    return { upperQty: pr.up, lowerQty: pr.lo, pantryQty: pr.al, drawerQty: pr.ca, spiceQty: pr.es, golaQty: pr.go, lateralQty: pr.lat, extra: res.extraPaint };
-  }
-  return config?.paintedDoors || {};
-}
-
-// Con el plano activo el cobro de pintura alto brillo se enciende solo si hay piezas pintadas en el plano (sin casilla aparte)
-function syncPlanPaint(config: any) {
-  if (!config?.modulePlan?.enabled) return;
-  // Planos antiguos sin ajuste de pintura: si el cobro estaba apagado, nada va pintado; si estaba encendido, todo (como antes)
-  if (config.modulePlan.paintAll === undefined) config.modulePlan.paintAll = config.paintedDoors?.enabled === true;
-  const q = planPaintedQtys(config);
-  const n = (q.upperQty || 0) + (q.lowerQty || 0) + (q.pantryQty || 0) + (q.drawerQty || 0) + (q.spiceQty || 0) + (q.golaQty || 0) + (q.lateralQty || 0) + EXTRA_PAINT.reduce((a, e) => a + ((q.extra && q.extra[e.key]) || 0), 0);
-  config.paintedDoors = { upperQty: 0, lowerQty: 0, pantryQty: 0, drawerQty: 0, spiceQty: 0, golaQty: 0, ...(config.paintedDoors || {}), ...q, enabled: n > 0 };
-}
 
 const r2 = (n: number) => (Math.round((Number(n) || 0) * 100 + 1e-9) / 100).toFixed(2); // 0.245 -> 0.25
 function buildKitchenDescription(config: KitchenConfig): string {
@@ -343,14 +325,6 @@ function migrarTransporteAntiguo(items: any[]): any[] {
 }
 
 /** Largo total de las paredes de una cocina en L, U o paralela (m); 0 si no se ha escrito ninguna */
-// Metros de piedra de cada pared (para cobrar el mesón ancho y el salpicadero por pared). Salen del plano de módulos (largo de cada pared) menos las esquinas.
-function mesonMetrosPorParedDe(config: any): Record<string, number> | undefined {
-  if (!config?.countertop?.porPared) return undefined;
-  const largos = (config.modulePlan?.tramos || []).filter((t: any) => !t.isIsland).map((t: any) => Number(t.length) || 0);
-  if (!largos.length) return undefined;
-  const d = Number(config.cornerDiscountMeters);
-  return mesonMetrosPorPared(config.layout, largos, Number.isFinite(d) ? d : undefined);
-}
 function nombresParedesDe(config: any): Record<string, string> {
   const out: Record<string, string> = {};
   (config?.modulePlan?.tramos || []).filter((t: any) => !t.isIsland).forEach((t: any, i: number) => { out[String(i)] = String(t.name || "").replace(/^Pared\s*/i, "") || String.fromCharCode(65 + i); });
@@ -1644,185 +1618,14 @@ export default function Quotations() {
     return total;
   };
 
-  // Solo superiores / solo inferiores: precio por ml de la categoría elegida + recargo de pieza suelta (Motor: RECARGO_PIEZA_SUELTA, 15 %)
-  const mlSuelto = (config: any): number => {
-    const code = ['COCINA_ML_PREMIUM', 'COCINA_ML_DELUXE'].includes(config.mlPriceCode) ? config.mlPriceCode : 'COCINA_ML_ESTANDAR';
-    return getPrice(code) * (1 + getPrice('RECARGO_PIEZA_SUELTA') / 100);
-  };
+
+  const mlSuelto = (config: any): number => mlSueltoDe(config, getPrice);
 
   // soloDesglose: calcula el desglose SIN tocar el total ni nada más (se usa al abrir una cotización ya guardada); solo se guarda si su suma coincide con el total que ya tenía
   const calculateKitchenTotal = (index: number, itemsArray: typeof items = items, soloDesglose = false) => {
     const item = itemsArray[index];
     const config = item.kitchenConfig!;
-    if (!soloDesglose) syncPlanPaint(config);
-    let total = 0;
-    let _last = 0;
-    const bd: Array<{ label: string; amount: number }> = [];
-    const mark = (label: string) => { const a = total - _last; if (a !== 0) bd.push({ label, amount: a }); _last = total; };
-
-    // 1. Calcular metraje resultante después de descontar muebles especiales
-    // Solo aplica para cocinas completas (no para frente_pll, solo_superiores, solo_inferiores)
-    let deductions = 0;
-    const isSpecialShape = ['frente_pll', 'solo_superiores', 'solo_inferiores', 'puertas_tapas', 'solo_acabados'].includes(config.shape);
-    
-    if (!isSpecialShape) {
-      if (config.specialModules?.nichoNevecon) deductions += 1.0; // 100cm
-      if (config.specialModules?.nichoNevera) deductions += 0.75; // 75cm
-      if (config.specialModules?.alacenaEntrepanos) deductions += 0.5; // 50cm
-      if (config.specialModules?.alacenaHerraje) deductions += 0.5; // 50cm
-      if (config.specialModules?.torreHornos) deductions += 0.7; // 70cm
-    }
-
-    const resultingMeters = Math.max(0, config.totalMeters - deductions);
-    
-    // 2. Muebles lineales según la forma (precios dinámicos)
-    if (config.shape === 'frente_pll') {
-      // Frente PLL
-      total += config.totalMeters * getPrice('COCINA_ML_FRENTE_PLL');
-      // Módulo superior opcional
-      if (config.includeUpperModule && config.upperModuleMeters) {
-        total += config.upperModuleMeters * getPrice('MUEBLE_SUPERIOR_ML');
-      }
-    } else if (config.shape === 'solo_superiores') {
-      // Solo muebles superiores
-      total += config.totalMeters * mlSuelto(config);
-    } else if (config.shape === 'solo_inferiores') {
-      // Solo muebles inferiores
-      total += config.totalMeters * mlSuelto(config);
-    } else if (config.shape === 'puertas_tapas') {
-      // Puertas y Tapas (solo cambio) - precios dinámicos
-      const dc = (config.doorsAndCovers || {}) as any;
-      total += (dc.upperDoors70 || 0) * getPrice('PUERTA_SUP_70');
-      total += (dc.upperDoors90 || 0) * getPrice('PUERTA_SUP_90');
-      total += (dc.upperDoors100 || 0) * getPrice('PUERTA_SUP_100');
-      total += (dc.lowerDoors || 0) * getPrice('PUERTA_INF');
-      total += (dc.pantryDoors || 0) * getPrice('PUERTA_ALACENA');
-      total += (dc.drawerCovers || 0) * getPrice('TAPA_CAJON');
-      total += (dc.smallCovers || 0) * getPrice('TAPA_PEQUENA');
-    } else {
-      // Cocinas completas: inferior y superior cobrados por separado al mismo precio/ml
-      // Precio/ml: usa mlPriceCode guardado (si existe).
-      // Fallback: soporta valores nuevos (premium/deluxe) y legacy (U/lineal).
-      // El layout físico (L/U/lineal como forma) NO afecta el precio — solo el tipo lo hace.
-      const mlPriceCode = config.mlPriceCode || (
-        (config.shape === 'premium' || config.shape === 'U')      ? 'COCINA_ML_PREMIUM' :
-        (config.shape === 'deluxe'  || config.shape === 'lineal') ? 'COCINA_ML_DELUXE'  :
-                                                                    'COCINA_ML_ESTANDAR'
-      );
-      const mlPrice = getPrice(mlPriceCode);
-      if (config.independentMeters && (config.lowerMeters !== undefined || config.upperMeters !== undefined)) {
-        // Modo medidas independientes: inferiores y superiores con ML distintos
-        const lowerR = Math.max(0, (config.lowerMeters || 0) - deductions);
-        const upperR = Math.max(0, (config.upperMeters || 0) - ((config as any).upperPlena ? deductions : 0)); // upperPlena = viene del levantamiento (ancho completo): los módulos altos también se restan
-        if (config.includeLower !== false) total += lowerR * mlPrice;
-        if (config.includeUpper !== false) total += upperR * mlPrice;
-      } else {
-        if (config.includeLower !== false) total += resultingMeters * mlPrice; // mueble inferior
-        if (config.includeUpper !== false) total += resultingMeters * mlPrice; // mueble superior
-      }
-    }
-
-    mark("Muebles inferiores y superiores");
-    // 3. Muebles especiales (para cocinas completas y puertas_tapas) - precios dinámicos
-    if (!isSpecialShape || config.shape === 'puertas_tapas') {
-      if (config.specialModules?.nichoNevecon) total += getPrice('NICHO_NEVECON');
-      if (config.specialModules?.nichoNevera) total += getPrice('NICHO_NEVERA');
-      if (config.specialModules?.alacenaEntrepanos) total += getPrice('ALACENA_ENTREPANOS');
-      if (config.specialModules?.alacenaHerraje) total += getPrice('ALACENA_HERRAJE');
-      if (config.specialModules?.torreHornos) total += getPrice('TORRE_HORNOS');
-    }
-
-    mark("Módulos especiales");
-    // 4. Mesón principal (usa metraje resultante automáticamente) - precios dinámicos
-    // No aplica para solo_superiores ni puertas_tapas
-    if (config.shape !== 'solo_superiores' && config.shape !== 'puertas_tapas' && config.countertop.type) {
-      // Metraje resultante automáticamente (o totalMeters para formas especiales)
-      const metersForCountertop = Math.max(0, (isSpecialShape ? config.totalMeters
-      : (config.independentMeters && config.lowerMeters !== undefined)
-        ? Math.max(0, (config.lowerMeters || 0) - deductions)
-        : resultingMeters) - (isSpecialShape ? 0 : Math.max(0, Number((config as any).cornerDiscountMeters) || 0))); // descuento de esquinas L/U: solo el mesón (la madera se cobra plena)
-      // Piedra, fondo, laterales, regrueso, lavaplatos y salpicadero: reglas únicas en shared/mesonPrecios.ts
-      total += piedraMesonPrincipal(config.countertop, metersForCountertop, mesonMetrosPorParedDe(config));
-    }
-
-    mark("Mesón principal (incluye salpicadero alto y laterales)");
-    // 5. Isla (para cocinas completas y puertas_tapas) - precios dinámicos
-    if ((!isSpecialShape || config.shape === 'puertas_tapas') && config.island.enabled && config.island.meters > 0) {
-      // Muebles de isla: la isla siempre lleva cajoneras (más trabajo e insumos), por eso la madera va a un precio propio (Motor: PIEZA_ISLA_MADERA_ML) y no al de la categoría
-      total += config.island.meters * getPrice('PIEZA_ISLA_MADERA_ML');
-      
-      // LED de isla
-      if (config.island.incluyeLedIsla && config.island.ledMLIsla && config.island.ledMLIsla > 0) {
-        total += config.island.ledMLIsla * getPrice('LED_ML');
-      }
-
-      // Piedra de la isla: mesón, laterales (0/1/2), regrueso, salpicadero y lavaplatos (shared/mesonPrecios.ts)
-      total += piedraIsla(config.island);
-    }
-
-    mark("Isla");
-    // 6. Barra (para cocinas completas y puertas_tapas) - precios dinámicos
-    if ((!isSpecialShape || config.shape === 'puertas_tapas') && config.bar.enabled && config.bar.meters > 0) {
-      // Muebles de barra
-      total += config.bar.meters * getPrice('BARRA_ML');
-      
-      // Hierros de la barra (pedestales por unidad + herraje proporcional al largo) y piedra angosta (shared/mesonPrecios.ts)
-      total += hierrosBarra(config.bar);
-      total += piedraBarra(config.bar);
-    }
-
-    mark("Barra");
-    // 7. Luz LED (no aplica para solo_inferiores ni puertas_tapas) - precio dinámico
-    if (config.shape !== 'solo_inferiores' && config.shape !== 'puertas_tapas' && config.ledLighting > 0) {
-      total += config.ledLighting * getPrice('LED_ML');
-    }
-
-    mark("Luz LED");
-    // 8. Pintado Puertas Alto Brillo - precios dinámicos
-    if (config.paintedDoors?.enabled) {
-      const pdq: any = planPaintedQtys(config);
-      total += (pdq.upperQty || 0) * getPrice('PINTADO_SUP');
-      total += (pdq.lowerQty || 0) * getPrice('PINTADO_INF');
-      total += (pdq.pantryQty || 0) * getPrice('PINTADO_ALACENA');
-      total += (pdq.drawerQty || 0) * getPrice('PINTADO_CAJON');
-      total += (pdq.spiceQty || 0) * getPrice('PINTADO_ESPECIERO');
-      total += (pdq.golaQty || 0) * getPrice('PINTADO_GOLA');
-      total += (pdq.lateralQty || 0) * getPrice('PINTADO_LATERAL');
-      for (const e of EXTRA_PAINT) total += ((pdq.extra && pdq.extra[e.key]) || 0) * getPrice(e.code);
-    }
-
-    mark("Pintado alto brillo");
-    // 9. Acabados Especiales - Puertas Aluminio + Vidrio y LED Alacenas
-    if (config.specialFinishes?.enabled) {
-      // Puertas de aluminio + vidrio ahumado (precio desde configuración)
-      if (config.specialFinishes.aluminumGlassDoors && config.specialFinishes.aluminumGlassDoors.length > 0) {
-        config.specialFinishes.aluminumGlassDoors.forEach(door => {
-          const sqm = door.height * door.width;
-          // Bisagras adicionales: >0.8m = 1 par, >1.4m = 2 pares
-          const extraHinges = door.height > 1.4 ? 2 : (door.height > 0.8 ? 1 : 0);
-          total += sqm * ((door as any).qty || 1) * getPrice('ACABADO_ALUMINIO_VIDRIO_M2');
-          total += extraHinges * ((door as any).qty || 1) * getPrice('ACABADO_BISAGRA_PAR');
-        });
-      }
-      // LED para alacenas (precio desde configuración)
-      if (config.specialFinishes.ledLighting?.enabled && config.specialFinishes.ledLighting.meters > 0) {
-        total += config.specialFinishes.ledLighting.meters * getPrice('LED_ML');
-      }
-    }
-
-    mark("Acabados especiales");
-    // Desmonte de cocina existente - OPCIONAL (checkbox)
-    if ((config as any).dismantle) {
-      total += getPrice('DESMONTE_COCINA');
-    }
-    mark("Desmonte de cocina");
-    // 10. Transporte e imprevistos - OPCIONAL (se maneja con checkbox)
-    // Solo incluir si el checkbox está marcado
-    if (item.includesFixedCosts) {
-      total += (item.fixedCostsAmount ?? 600000);
-    }
-
-    mark("Transporte e imprevistos");
+    const { total, desglose: bd } = calcularCocina(item, getPrice, !soloDesglose);   // shared/motorCotizacion.ts (única fuente del cálculo)
     if (soloDesglose) {
       if (Math.abs(total - (Number(item.totalPrice) || 0)) <= 1) { (config as any).desglose = bd; setKitchenBreakdown(prev => ({ ...prev, [index]: bd })); }
       return;
@@ -2017,155 +1820,7 @@ export default function Quotations() {
         const quantity = item.quantity || "1";
         // Recalcular el total basado en la configuración actual
         const config = item.kitchenConfig;
-        syncPlanPaint(config);
-        let total = 0;
-
-        // Calcular metraje resultante después de descontar muebles especiales
-        // Solo aplica para cocinas completas (no para frente_pll, solo_superiores, solo_inferiores)
-        let deductions = 0;
-        const isSpecialShape = ['frente_pll', 'solo_superiores', 'solo_inferiores', 'puertas_tapas', 'solo_acabados'].includes(config.shape);
-        
-        if (!isSpecialShape) {
-          if (config.specialModules?.nichoNevecon) deductions += 1.0; // 100cm
-          if (config.specialModules?.nichoNevera) deductions += 0.75; // 75cm
-          if (config.specialModules?.alacenaEntrepanos) deductions += 0.5; // 50cm
-          if (config.specialModules?.alacenaHerraje) deductions += 0.5; // 50cm
-          if (config.specialModules?.torreHornos) deductions += 0.7; // 70cm
-        }
-
-        const resultingMeters = Math.max(0, config.totalMeters - deductions);
-        
-        // Muebles lineales según la forma (precios dinámicos)
-        if (config.shape === 'frente_pll') {
-          // Frente PLL
-          total += config.totalMeters * getPrice('COCINA_ML_FRENTE_PLL');
-          // Módulo superior opcional
-          if (config.includeUpperModule && config.upperModuleMeters) {
-            total += config.upperModuleMeters * getPrice('MUEBLE_SUPERIOR_ML');
-          }
-        } else if (config.shape === 'solo_superiores') {
-          // Solo muebles superiores
-          total += config.totalMeters * mlSuelto(config);
-        } else if (config.shape === 'solo_inferiores') {
-          // Solo muebles inferiores
-          total += config.totalMeters * mlSuelto(config);
-        } else if (config.shape === 'puertas_tapas') {
-          // Puertas y Tapas (solo cambio) - precios dinámicos
-          const dc = (config.doorsAndCovers || {}) as any;
-          total += (dc.upperDoors70 || 0) * getPrice('PUERTA_SUP_70');
-          total += (dc.upperDoors90 || 0) * getPrice('PUERTA_SUP_90');
-          total += (dc.upperDoors100 || 0) * getPrice('PUERTA_SUP_100');
-          total += (dc.lowerDoors || 0) * getPrice('PUERTA_INF');
-          total += (dc.pantryDoors || 0) * getPrice('PUERTA_ALACENA');
-          total += (dc.drawerCovers || 0) * getPrice('TAPA_CAJON');
-          total += (dc.smallCovers || 0) * getPrice('TAPA_PEQUENA');
-        } else {
-          // Cocinas completas: inferior y superior al mismo precio/ml según tipo.
-          // Fallback soporta valores nuevos (estandar/premium/deluxe) y legacy (L/U/lineal).
-          const mlPriceCode2 = config.mlPriceCode || (
-            (config.shape === 'premium' || config.shape === 'U')      ? 'COCINA_ML_PREMIUM' :
-            (config.shape === 'deluxe'  || config.shape === 'lineal') ? 'COCINA_ML_DELUXE'  :
-                                                                        'COCINA_ML_ESTANDAR'
-          );
-          const mlPrice2 = getPrice(mlPriceCode2);
-          if (config.independentMeters && (config.lowerMeters !== undefined || config.upperMeters !== undefined)) {
-            const lowerR2 = Math.max(0, (config.lowerMeters || 0) - deductions);
-            const upperR2 = Math.max(0, (config.upperMeters || 0) - ((config as any).upperPlena ? deductions : 0));
-            if (config.includeLower !== false) total += lowerR2 * mlPrice2;
-            if (config.includeUpper !== false) total += upperR2 * mlPrice2;
-          } else {
-            if (config.includeLower !== false) total += resultingMeters * mlPrice2; // mueble inferior
-            if (config.includeUpper !== false) total += resultingMeters * mlPrice2; // mueble superior
-          }
-        }
-
-        // Muebles especiales (para cocinas completas y puertas_tapas) - precios dinámicos
-        if (!isSpecialShape || config.shape === 'puertas_tapas') {
-          if (config.specialModules?.nichoNevecon) total += getPrice('NICHO_NEVECON');
-          if (config.specialModules?.nichoNevera) total += getPrice('NICHO_NEVERA');
-          if (config.specialModules?.alacenaEntrepanos) total += getPrice('ALACENA_ENTREPANOS');
-          if (config.specialModules?.alacenaHerraje) total += getPrice('ALACENA_HERRAJE');
-          if (config.specialModules?.torreHornos) total += getPrice('TORRE_HORNOS');
-        }
-
-        // Mesón principal (usa metraje resultante automáticamente) - precios dinámicos
-        // No aplica para solo_superiores ni puertas_tapas
-        if (config.shape !== 'solo_superiores' && config.shape !== 'puertas_tapas' && config.countertop.type) {
-          const metersForCountertop = Math.max(0, (isSpecialShape ? config.totalMeters
-      : (config.independentMeters && config.lowerMeters !== undefined)
-        ? Math.max(0, (config.lowerMeters || 0) - deductions)
-        : resultingMeters) - (isSpecialShape ? 0 : Math.max(0, Number((config as any).cornerDiscountMeters) || 0))); // descuento de esquinas L/U: solo el mesón (la madera se cobra plena)
-          total += piedraMesonPrincipal(config.countertop, metersForCountertop, mesonMetrosPorParedDe(config));
-        }
-
-        // Isla (para cocinas completas y puertas_tapas) - precios dinámicos
-        if ((!isSpecialShape || config.shape === 'puertas_tapas') && config.island.enabled && config.island.meters > 0) {
-          // Muebles de isla: la isla siempre lleva cajoneras (más trabajo e insumos), por eso la madera va a un precio propio (Motor: PIEZA_ISLA_MADERA_ML) y no al de la categoría
-          total += config.island.meters * getPrice('PIEZA_ISLA_MADERA_ML');
-          
-          // LED de isla
-          if (config.island.incluyeLedIsla && config.island.ledMLIsla && config.island.ledMLIsla > 0) {
-            total += config.island.ledMLIsla * getPrice('LED_ML');
-          }
-
-          // Piedra de la isla (misma función que calculateKitchenTotal)
-          total += piedraIsla(config.island);
-        }
-
-        // Barra (para cocinas completas y puertas_tapas) - precios dinámicos
-        if ((!isSpecialShape || config.shape === 'puertas_tapas') && config.bar.enabled && config.bar.meters > 0) {
-          // Muebles de barra
-          total += config.bar.meters * getPrice('BARRA_ML');
-          
-          // Hierros de la barra y piedra angosta (misma función que calculateKitchenTotal)
-          total += hierrosBarra(config.bar);
-          total += piedraBarra(config.bar);
-        }
-
-        // Luz LED (no aplica para solo_inferiores ni puertas_tapas) - precio dinámico
-        if (config.shape !== 'solo_inferiores' && config.shape !== 'puertas_tapas' && config.ledLighting > 0) {
-          total += config.ledLighting * getPrice('LED_ML');
-        }
-
-        // Pintado Puertas Alto Brillo - precios dinámicos
-        if (config.paintedDoors?.enabled) {
-          const pdq: any = planPaintedQtys(config);
-          total += (pdq.upperQty || 0) * getPrice('PINTADO_SUP');
-          total += (pdq.lowerQty || 0) * getPrice('PINTADO_INF');
-          total += (pdq.pantryQty || 0) * getPrice('PINTADO_ALACENA');
-          total += (pdq.drawerQty || 0) * getPrice('PINTADO_CAJON');
-          total += (pdq.spiceQty || 0) * getPrice('PINTADO_ESPECIERO');
-          total += (pdq.golaQty || 0) * getPrice('PINTADO_GOLA');
-          total += (pdq.lateralQty || 0) * getPrice('PINTADO_LATERAL');
-          for (const e of EXTRA_PAINT) total += ((pdq.extra && pdq.extra[e.key]) || 0) * getPrice(e.code);
-        }
-
-        // Acabados Especiales - Puertas Aluminio + Vidrio y LED Alacenas (misma lógica que calculateKitchenTotal)
-        if (config.specialFinishes?.enabled) {
-          if (config.specialFinishes.aluminumGlassDoors && config.specialFinishes.aluminumGlassDoors.length > 0) {
-            config.specialFinishes.aluminumGlassDoors.forEach(door => {
-              const sqm = door.height * door.width;
-              // Bisagras adicionales: >0.8m = 1 par, >1.4m = 2 pares
-              const extraHinges = door.height > 1.4 ? 2 : (door.height > 0.8 ? 1 : 0);
-              total += sqm * ((door as any).qty || 1) * getPrice('ACABADO_ALUMINIO_VIDRIO_M2');
-              total += extraHinges * ((door as any).qty || 1) * getPrice('ACABADO_BISAGRA_PAR');
-            });
-          }
-          if (config.specialFinishes.ledLighting?.enabled && config.specialFinishes.ledLighting.meters > 0) {
-            total += config.specialFinishes.ledLighting.meters * getPrice('LED_ML');
-          }
-        }
-
-        // Desmonte de cocina existente - OPCIONAL (misma lógica que calculateKitchenTotal)
-        if ((config as any).dismantle) {
-          total += getPrice('DESMONTE_COCINA');
-        }
-
-        // Transporte e imprevistos - OPCIONAL (se maneja con checkbox)
-        // Solo incluir si el checkbox está marcado
-        if (item.includesFixedCosts) {
-          total += (item.fixedCostsAmount ?? 600000);
-        }
+        const total = calcularCocina(item, getPrice).total;   // mismo cálculo que la pantalla: shared/motorCotizacion.ts
 
         return { ...item, description, quantity, totalPrice: total, includesFixedCosts: item.includesFixedCosts };
       }

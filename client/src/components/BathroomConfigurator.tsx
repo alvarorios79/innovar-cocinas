@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Bath } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
+import { calcularBano } from "@shared/motorCotizacion";
 import { InputM, fm } from "@/components/InputMetros";
 import { precioPiedraML } from "@shared/mesonPrecios";
 import { precioMuebleBano, precioMesonBano, precioExcavadoBano, ANCHO_MIN_DOS_POCETAS, POCETA_EXTRA_RESPALDO, POCETA_RESPALDO, MUEBLE_FIJO_RESPALDO, MUEBLE_ML_RESPALDO } from "@shared/banoPrecios";
@@ -84,15 +85,11 @@ export function BathroomConfigurator({ config, onChange }: BathroomConfiguratorP
   const muebleFijo = getPrice("BANO_MUEBLE_FIJO") || MUEBLE_FIJO_RESPALDO;
   const muebleMl = getPrice("BANO_MUEBLE_ML") || MUEBLE_ML_RESPALDO;
   const pocetaPrecio = getPrice("BANO_POCETA") || POCETA_RESPALDO;
+  // Cálculo único: shared/motorCotizacion.ts (el mismo que usa el servidor MCP)
   const getBathroomPrice = (width: number, depth: number): number => precioMuebleBano(muebleFijo, muebleMl, width, depth);
-
-  const excavadoDe = (next: BathroomConfig) => {
-    if (!next.hasExcavado || !next.excavadoMaterial) return { uno: 0, segunda: 0, total: 0 };
-    return precioExcavadoBano(next.excavadoMaterial, next.width, next.depth, next.pocetas === 2 ? 2 : 1, pocetaPrecio, getPrice("BANO_POCETA_EXTRA") || POCETA_EXTRA_RESPALDO);
-  };
-  const calcExcavadoTotal = (next: BathroomConfig): number => excavadoDe(next).total * next.quantity;
-  const calcMesonTotal = (next: BathroomConfig): number =>
-    next.hasMeson && next.mesonMaterial ? precioMesonBano(next.mesonMaterial, next.width, next.depth) * next.quantity : 0;
+  const excavadoDe = (next: BathroomConfig) => calcularBano(next, getPrice).excavado;
+  const calcExcavadoTotal = (next: BathroomConfig): number => calcularBano(next, getPrice).excavadoTotal;
+  const calcMesonTotal = (next: BathroomConfig): number => calcularBano(next, getPrice).mesonTotal;
 
   const update = (updates: Partial<BathroomConfig>) => {
     const next = { ...cfg, ...updates };

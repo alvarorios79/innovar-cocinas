@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { DoorOpen, Plus, Trash2, Truck } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
+import { precioPuerta, calcularPuerta } from "@shared/motorCotizacion";
 
 export interface DoorItem {
   id: string;
@@ -66,13 +67,7 @@ export function DoorConfigurator({ config, onChange }: DoorConfiguratorProps) {
   const { getPrice } = usePricing();
 
   // Precios dinámicos desde BD (editables en /pricing-config)
-  const getDoorPrice = (type: "batiente" | "corrediza", range: "50-85" | "85-110"): number => {
-    const codeMap = {
-      batiente:  { "50-85": "PUERTA_BATIENTE_50_85",   "85-110": "PUERTA_BATIENTE_85_110"  },
-      corrediza: { "50-85": "PUERTA_CORREDIZA_50_85",  "85-110": "PUERTA_CORREDIZA_85_110" },
-    };
-    return getPrice(codeMap[type][range]);
-  };
+  const getDoorPrice = (type: "batiente" | "corrediza", range: "50-85" | "85-110"): number => precioPuerta(type, range, getPrice);   // shared/motorCotizacion.ts
 
   const [doors, setDoors] = useState<DoorItem[]>(
     config?.doors && config.doors.length > 0
@@ -109,12 +104,8 @@ export function DoorConfigurator({ config, onChange }: DoorConfiguratorProps) {
     setDoors(doors.map(door => {
       if (door.id !== id) return door;
       const updatedDoor = { ...door, ...updates };
-      if (updates.width !== undefined) {
-        updatedDoor.widthRange = updates.width <= 85 ? "50-85" : "85-110";
-      }
-      updatedDoor.pricePerUnit = getDoorPrice(updatedDoor.type, updatedDoor.widthRange);
-      updatedDoor.tallDoorSurcharge = updatedDoor.height > 2.40 ? 350000 : 0;
-      updatedDoor.lineTotal = (updatedDoor.pricePerUnit + updatedDoor.tallDoorSurcharge) * updatedDoor.quantity;
+      // Cálculo único: shared/motorCotizacion.ts (rango por ancho, recargo de puerta alta y total de la línea)
+      Object.assign(updatedDoor, calcularPuerta(updatedDoor, getPrice));
       return updatedDoor;
     }));
   };

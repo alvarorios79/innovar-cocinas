@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { LayoutGrid, DoorOpen, Truck } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
+import { calcularCloset } from "@shared/motorCotizacion";
 import { COMPONENTES_CLOSET } from "@shared/closetComponentes";
 import { InputM } from "@/components/InputMetros";
 import { ClosetModulePlanner } from "@/components/ClosetModulePlanner";
@@ -133,23 +134,11 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
   useEffect(() => {
     const widthNum = parseFloat(width) || 0;
     const heightNum = parseFloat(height) || 0;
-    const squareMeters = widthNum * heightNum;
-    const pricePerSquareMeter = getPrice(CLOSET_CODES[type]) || CLOSET_TYPES[type].price;
-    let subtotal = squareMeters * pricePerSquareMeter;
-
-    if (includeTransport) {
-      subtotal += transportCost;
-    }
-    if (includeDismantle) {
-      subtotal += dismantlePriceNow;
-    }
-    if (incluyeLed) {
-      subtotal += ledMetros * ledPriceNow;
-    }
-    // Adicionales (lo que pasa del conjunto incluido en cada pared): no aplican al concepto abierto (vestier), que se arma módulo por módulo
-    const lineasAdic = doorType === "abierto" ? [] : lineasExtras(extrasCant, getPrice);
-    const extrasTot = totalExtras(lineasAdic);
-    subtotal += extrasTot;
+    // Cálculo único: shared/motorCotizacion.ts (el mismo que usa el servidor MCP)
+    const calc = calcularCloset({ type, width: widthNum, height: heightNum, doorType, includeDismantle, incluyeLed, ledMetros, extrasCant }, getPrice);
+    const { squareMeters, pricePerSquareMeter, subtotal } = calc;
+    const lineasAdic = calc.extras;
+    const extrasTot = calc.extrasTotal;
 
     const newConfig: ClosetConfig = {
       type,
@@ -184,16 +173,17 @@ export function ClosetConfigurator({ config, onChange, capturaRef }: ClosetConfi
   }, [type, width, height, doorType, notes, includeTransport, transportCost, includeDismantle, dismantlePriceNow, incluyeLed, ledMetros, ledPriceNow, getPrice(CLOSET_CODES[type]),
       acc, cantidades, medidasCm, modulePlan, extrasCant]);
 
-  const squareMeters = (parseFloat(width) || 0) * (parseFloat(height) || 0);
+  const calcUI = calcularCloset({ type, width: parseFloat(width) || 0, height: parseFloat(height) || 0, doorType, includeDismantle, incluyeLed, ledMetros, extrasCant }, getPrice);
+  const squareMeters = calcUI.squareMeters;
   const closetBase = CLOSET_TYPES[type] || CLOSET_TYPES.estandar;
-  const closetType = { ...closetBase, price: getPrice(CLOSET_CODES[type]) || closetBase.price };
+  const closetType = { ...closetBase, price: calcUI.pricePerSquareMeter };
   const baseSubtotal = squareMeters * closetType.price;
   const transport = includeTransport ? transportCost : 0;
-  const dismantle = includeDismantle ? dismantlePriceNow : 0;
+  const dismantle = calcUI.dismantlePrice;
   const ledTotal = incluyeLed ? ledMetros * ledPriceNow : 0;
-  const lineasAdicUI = doorType === "abierto" ? [] : lineasExtras(extrasCant, getPrice);
-  const extrasTotUI = totalExtras(lineasAdicUI);
-  const subtotal = baseSubtotal + transport + dismantle + ledTotal + extrasTotUI;
+  const lineasAdicUI = calcUI.extras;
+  const extrasTotUI = calcUI.extrasTotal;
+  const subtotal = calcUI.subtotal + transport;
 
   return (
     <Card className="mt-4 border-blue-300">

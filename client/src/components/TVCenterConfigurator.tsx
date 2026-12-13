@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Tv, Lightbulb, Sparkles, Box } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
+import { calcularTVv2, hingesFor } from "@shared/motorCotizacion";
 
 export interface TVCenterConfig {
   width: number; // Ancho en metros (base 1.60)
@@ -412,32 +413,25 @@ function TVCenterConfiguratorV2({ config, onChange }: TVCenterConfiguratorProps)
   const [transportCost, setTransportCost] = useState<number>(config?.transportCost ?? getPrice("TV_CENTER_TRANSPORTE"));
   const [notes, setNotes] = useState<string>(config?.notes ?? "");
 
+  const glassList = hasGlass
+    ? glassDoors.map((d) => ({ id: d.id, height: parseFloat(d.h) || 0, width: parseFloat(d.w) || 0 }))
+    : [];
+  // Cálculo único: shared/motorCotizacion.ts (el mismo que usa el servidor MCP)
   const base160 = getPrice("TV2_BASE");
   const per20 = getPrice("TV2_PER_20CM");
-  const priceForWidth = (w: number) => base160 + Math.round(((w - 1.6) * 100) / 20) * per20;
   const alistLado = getPrice("TV2_ALISTONADO_LADO");
   const shelfExtra = getPrice("TV_CENTER_REPISA");
   const paintDoor = getPrice("PINTADO_INF");
   const paintDrawer = getPrice("PINTADO_CAJON");
   const paintShelf = getPrice("TV2_PINTADO_REPISA");
-  const ledPrice = getPrice("LED_ML"); // un solo precio de LED para todo el Motor
+  const ledPrice = getPrice("LED_ML");
   const bracketPrice = getPrice("TV2_SOPORTE_INSTALACION");
   const glassM2Price = getPrice("ACABADO_ALUMINIO_VIDRIO_M2");
   const hingePairPrice = getPrice("ACABADO_BISAGRA_PAR");
-  const glassList = hasGlass
-    ? glassDoors.map((d) => ({ id: d.id, height: parseFloat(d.h) || 0, width: parseFloat(d.w) || 0 }))
-    : [];
-  const hingesFor = (h: number) => (h > 1.4 ? 2 : h > 0.8 ? 1 : 0);
-  const aluminumGlassPrice = glassList.reduce((a, d) => a + d.height * d.width * glassM2Price + hingesFor(d.height) * hingePairPrice, 0);
-
-  const basePrice = priceForWidth(width);
-  const alistonadoPrice = alistonadoSides * alistLado;
-  const extraShelvesPrice = Math.max(0, floatingShelves - 2) * shelfExtra;
-  const paintPrice = hasPainting ? doors * paintDoor + drawerFronts * paintDrawer + floatingShelves * paintShelf : 0;
-  const ledLightsPrice = hasLedLights ? ledMeters * ledPrice : 0;
-  const tvBracketPrice = includeTvBracket ? bracketPrice : 0;
+  const calcTV = calcularTVv2({ width, alistonadoSides, floatingShelves, doors, drawerFronts, hasPainting, glassList, hasLedLights, ledMeters, includeTvBracket, includeTransport, transportCost }, getPrice);
+  const priceForWidth = calcTV.priceForWidth;
   const transport = includeTransport ? transportCost : 0;
-  const subtotal = basePrice + alistonadoPrice + extraShelvesPrice + paintPrice + aluminumGlassPrice + ledLightsPrice + tvBracketPrice + transport;
+  const { basePrice, alistonadoPrice, extraShelvesPrice, paintPrice, aluminumGlassPrice, ledLightsPrice, tvBracketPrice, subtotal } = calcTV;
 
   useEffect(() => {
     onChange({

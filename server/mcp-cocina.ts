@@ -1,15 +1,12 @@
 /**
- * Precio de una cocina integral a partir de un levantamiento del medidor, para el servidor MCP.
- *
- * Sigue el MISMO camino de cobro que `calculateKitchenTotal` de `client/src/pages/Quotations.tsx` para cocinas completas
- * (inferiores + superiores por ml, módulos altos que descuentan metros, mesón, isla, barra, LED, transporte), usando los
- * precios del Motor (tabla pricingConfig) y las reglas compartidas de `shared/mesonPrecios.ts`.
- * NO cubre: pintado alto brillo, puertas de aluminio, desmonte ni módulos del plano 3D (eso se ajusta en el CRM).
- * ⚠️ Es una TERCERA copia de la lógica del cálculo de cocina: si cambia el cobro en `Quotations.tsx`, revisar aquí.
+ * Arma una cocina integral a partir de un levantamiento del medidor, para el servidor MCP.
+ * El PRECIO no se calcula aquí: se usa `calcularCocina` de `shared/motorCotizacion.ts`, la MISMA función que usa la pantalla
+ * Cotizaciones (así los totales salen iguales). Aquí solo se traducen las medidas y las opciones a un `kitchenConfig`.
  */
-import { cocinaDeLevantamiento, FONDO_INFERIOR_CM } from "../shared/cocinaParedes";
-import { ventanasDeLevantamiento } from "../shared/kitchenModulePlan";
-import { applyMesonPrices, piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra } from "../shared/mesonPrecios";
+import { cocinaDeLevantamiento } from "../shared/cocinaParedes";
+import { applyMesonPrices } from "../shared/mesonPrecios";
+import { calcularCocina } from "../shared/motorCotizacion";
+import { normalizePlan, addModuleToPlan, rowUsed, tidyPlan, ventanasDeLevantamiento } from "../shared/kitchenModulePlan";
 import { applyCocinaBase } from "../shared/piezasCocinaPrecios";
 import { buildKitchenQuoteDescription } from "./kitchen-description";
 
@@ -25,6 +22,9 @@ export interface OpcionesCocina {
   modulos_altos?: { nevecon?: boolean; nevera?: boolean; alacena_entrepanos?: boolean; alacena_herraje?: boolean; torre_hornos?: boolean };
   incluir_transporte?: boolean;   // $600.000 por defecto (TRANSPORTE_IMPREVISTOS del Motor)
   desmonte?: boolean;
+  alto_brillo?: boolean;                 // pintura poliuretano alto brillo en TODAS las puertas y tapas (distribución estimada automática)
+  puertas_aluminio?: Array<{ alto_m: number; ancho_m: number; cantidad?: number }>;   // puertas de aluminio con vidrio ahumado
+  led_alacenas_metros?: number;          // LED dentro de alacenas (acabados especiales)
 }
 
 const ML_CODE: Record<Gama, string> = { estandar: "COCINA_ML_ESTANDAR", premium: "COCINA_ML_PREMIUM", deluxe: "COCINA_ML_DELUXE" };
@@ -47,74 +47,68 @@ export async function estimarCocina(medidas: Record<string, any>, op: OpcionesCo
   if (faltan.length) throw new Error(`Faltan precios en el Motor de cotización: ${faltan.join(", ")}. No se calculó nada.`);
 
   const mo = op.modulos_altos || {};
-  const deducciones = (mo.nevecon ? 1.0 : 0) + (mo.nevera ? 0.75 : 0) + (mo.alacena_entrepanos ? 0.5 : 0) + (mo.alacena_herraje ? 0.5 : 0) + (mo.torre_hornos ? 0.7 : 0);
-  const mlCode = ML_CODE[op.gama];
-  const ml = getPrice(mlCode);
-  const desglose: Array<{ label: string; amount: number }> = [];
-  const suma = (label: string, amount: number) => { if (Math.round(amount) !== 0) desglose.push({ label, amount: Math.round(amount) }); return amount; };
-
-  const inf = Math.max(0, coc.lowerMeters - deducciones);
-  const sup = Math.max(0, coc.upperMeters - deducciones);   // upperPlena: los módulos altos también se restan de los superiores
-  let total = 0;
-  total += suma(`Muebles inferiores ${inf.toFixed(2)} m y superiores ${sup.toFixed(2)} m (${op.gama})`, (inf + sup) * ml);
-
-  const modulos = (mo.nevecon ? getPrice("NICHO_NEVECON") : 0) + (mo.nevera ? getPrice("NICHO_NEVERA") : 0) + (mo.alacena_entrepanos ? getPrice("ALACENA_ENTREPANOS") : 0)
-    + (mo.alacena_herraje ? getPrice("ALACENA_HERRAJE") : 0) + (mo.torre_hornos ? getPrice("TORRE_HORNOS") : 0);
-  total += suma("Módulos especiales", modulos);
-
-  const countertop = { type: op.piedra_meson || "", depthSurcharge: "none" } as any;
-  if (op.piedra_meson) {
-    const metrosMeson = Math.max(0, inf - (coc.descMesonM || 0));   // el descuento de esquinas L/U es solo del mesón
-    total += suma(`Mesón ${op.piedra_meson} ${metrosMeson.toFixed(2)} m`, piedraMesonPrincipal(countertop, metrosMeson));
-  }
-
+  const igual = Math.abs(coc.lowerMeters - coc.upperMeters) < 0.005;
   const island: any = { enabled: false, meters: 0, countertopType: "", hasLaterals: false, incluyeLateralesIsla: false, incluyeRegrueso: false, incluyeSalpicaderoAlto: false, incluyeLavaplatos: false, incluyeLedIsla: false, ledMLIsla: 0, modulosDescriptivos: {} };
   if (coc.isla) {
     const p = coc.isla.profundoCm;
     Object.assign(island, { enabled: true, meters: coc.isla.anchoCm / 100, countertopType: op.piedra_isla || "", ...(p > 0 ? { depthSurcharge: p <= 62 ? "none" : p <= 90 ? "30percent" : p <= 100 ? "40percent" : "double" } : {}) });
-    total += suma(`Isla ${island.meters.toFixed(2)} m (madera)`, island.meters * getPrice("PIEZA_ISLA_MADERA_ML"));
-    if (op.piedra_isla) total += suma(`Isla: piedra ${op.piedra_isla}`, piedraIsla(island));
   }
   const bar: any = { enabled: false, meters: 0, countertopType: "", hasLateral: false, barraAlturaLateral: 90, incluyePedestal: false, cantPedestales: 1, incluyeHerraje: true, reglaV2: true, esImportado: false };
-  if (coc.barra) {
-    Object.assign(bar, { enabled: true, meters: coc.barra.anchoCm / 100, countertopType: op.piedra_barra || "", ...(coc.barra.altoCm > 0 ? { barraAlturaLateral: coc.barra.altoCm } : {}) });
-    total += suma(`Barra ${bar.meters.toFixed(2)} m`, bar.meters * getPrice("BARRA_ML") + hierrosBarra(bar));
-    if (op.piedra_barra) total += suma(`Barra: piedra ${op.piedra_barra}`, piedraBarra(bar));
-  }
-  const led = Math.max(0, Number(op.led_metros) || 0);
-  if (led > 0) total += suma(`Luz LED ${led} m`, led * getPrice("LED_ML"));
-  if (op.desmonte) total += suma("Desmonte de cocina existente", getPrice("DESMONTE_COCINA"));
-  const transporte = op.incluir_transporte ? (getPrice("TRANSPORTE_IMPREVISTOS") || 600000) : 0;
-  if (transporte) total += suma("Transporte e imprevistos", transporte);
+  if (coc.barra) Object.assign(bar, { enabled: true, meters: coc.barra.anchoCm / 100, countertopType: op.piedra_barra || "", ...(coc.barra.altoCm > 0 ? { barraAlturaLateral: coc.barra.altoCm } : {}) });
 
-  const igual = Math.abs(coc.lowerMeters - coc.upperMeters) < 0.005;
+  const aluminio = (op.puertas_aluminio || []).map((d, i) => ({ id: `al${i}`, height: d.alto_m, width: d.ancho_m, squareMeters: d.alto_m * d.ancho_m, extraHinges: 0, qty: d.cantidad ?? 1 }));
+  const ledAlac = Math.max(0, Number(op.led_alacenas_metros) || 0);
   const kitchenConfig: any = {
-    shape: op.gama, mlPriceCode: mlCode, layout: coc.layout || undefined,
+    shape: op.gama, mlPriceCode: ML_CODE[op.gama], layout: coc.layout || undefined,
     independentMeters: !igual, lowerMeters: coc.lowerMeters, upperMeters: coc.upperMeters, upperPlena: true,
     cornerDiscountMeters: coc.descMesonM || 0,
     totalMeters: igual ? coc.lowerMeters : coc.lowerMeters + coc.upperMeters,
     includeUpperModule: false, upperModuleMeters: 0,
     specialModules: { nichoNevecon: !!mo.nevecon, nichoNevera: !!mo.nevera, alacenaEntrepanos: !!mo.alacena_entrepanos, alacenaHerraje: !!mo.alacena_herraje, torreHornos: !!mo.torre_hornos },
-    countertop, island, bar, ledLighting: led,
+    countertop: { type: op.piedra_meson || "", depthSurcharge: "none" }, island, bar, ledLighting: Math.max(0, Number(op.led_metros) || 0),
     dismantle: !!op.desmonte,
-    modulePlan: {
-      enabled: true, paintAll: false,
-      tramos: (() => { const vent = ventanasDeLevantamiento(coc.aberturas, coc.paredesM.length); return coc.paredesM.map((p, i) => ({ name: `Pared ${p.nombre}`, length: Math.max(p.inf, p.sup) || p.ancho, upper: vent[i], lower: [] })); })(),
-    },
     paintedDoors: { enabled: false, upperQty: 0, lowerQty: 0, pantryQty: 0, drawerQty: 0, spiceQty: 0, golaQty: 0 },
-    specialFinishes: { enabled: false, aluminumGlassDoors: [], ledLighting: { enabled: false, meters: 0 } },
+    specialFinishes: { enabled: aluminio.length > 0 || ledAlac > 0, aluminumGlassDoors: aluminio, ledLighting: { enabled: ledAlac > 0, meters: ledAlac } },
     fromLevantamiento: {
       forma: coc.layout, paredes: coc.paredesM, aproximado: coc.aproximado, isla: coc.isla, barra: coc.barra, aberturas: coc.aberturas,
       medidas: Object.fromEntries(Object.entries(medidas).filter(([k]) => k === "_tipo_cocina" || k.startsWith("_cocina_"))),
     },
-    desglose,
   };
-  const total0 = Math.round(total);
-  // El desglose solo se guarda si suma exactamente el total (como hace el CRM)
-  if (Math.abs(desglose.reduce((a, d) => a + d.amount, 0) - total0) > 1) delete kitchenConfig.desglose;
+
+  // Plano de módulos: paredes con su largo y las ventanas del levantamiento. Con alto brillo se distribuyen módulos inferiores
+  // estándar en cada pared (estimación: el diseñador define la distribución final) y se pinta todo.
+  const ventanas = ventanasDeLevantamiento(coc.aberturas, coc.paredesM.length);
+  const plan: any = normalizePlan({ enabled: true, paintAll: !!op.alto_brillo, tramos: [], extras: {} }, kitchenConfig);
+  const paredes = plan.tramos.filter((t: any) => !t.isIsland);
+  paredes.forEach((t: any, i: number) => {
+    const p = coc.paredesM[i];
+    if (p) { t.length = Math.max(p.inf, p.sup) || p.ancho; t.upper = ventanas[i] || []; }
+  });
+  kitchenConfig.modulePlan = plan;
+  if (op.alto_brillo) {
+    plan.tramos.forEach((t: any, ti: number) => {
+      if (t.isIsland) return;
+      for (let n = 0; n < 30 && t.length - rowUsed(plan, ti, "lower", kitchenConfig) >= 0.5; n++) {
+        if (!addModuleToPlan(plan, ti, "lower", "moduloAlmacInf", kitchenConfig)) break;
+      }
+    });
+    // Superiores: se rellena cada pared con módulos de almacenamiento superior (lo que dejan libre las ventanas queda sin mueble)
+    plan.tramos.forEach((t: any, ti: number) => {
+      if (t.isIsland) return;
+      for (let n = 0; n < 30 && t.length - rowUsed(plan, ti, "upper", kitchenConfig) >= 0.5; n++) {
+        if (!addModuleToPlan(plan, ti, "upper", "moduloAlmacSup", kitchenConfig)) break;
+      }
+    });
+    tidyPlan(plan, kitchenConfig);
+  }
+
+  const transporte = op.incluir_transporte ? (getPrice("TRANSPORTE_IMPREVISTOS") || 600000) : 0;
+  const item: any = { kitchenConfig, includesFixedCosts: !!transporte, fixedCostsAmount: transporte || 600000 };
+  const calc = calcularCocina(item, getPrice);   // ← MISMO cálculo que la pantalla Cotizaciones
+  kitchenConfig.desglose = calc.desglose;
   return {
-    total: total0, desglose, kitchenConfig, includesFixedCosts: !!transporte, fixedCostsAmount: transporte || 600000,
+    total: Math.round(calc.total), desglose: calc.desglose, kitchenConfig, includesFixedCosts: !!transporte, fixedCostsAmount: item.fixedCostsAmount,
     descripcion: buildKitchenQuoteDescription(kitchenConfig),
-    resumen: { forma: coc.layout, inferioresM: coc.lowerMeters, superioresM: coc.upperMeters, descuentoMesonEsquinasM: coc.descMesonM, aproximado: coc.aproximado, precioMl: ml, gama: op.gama },
+    resumen: { forma: coc.layout, inferioresM: coc.lowerMeters, superioresM: coc.upperMeters, descuentoMesonEsquinasM: coc.descMesonM, aproximado: coc.aproximado, precioMl: getPrice(ML_CODE[op.gama]), gama: op.gama, alto_brillo: !!op.alto_brillo ? "distribución estimada de módulos inferiores estándar; la final la define el diseñador" : undefined },
   };
 }

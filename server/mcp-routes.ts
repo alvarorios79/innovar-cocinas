@@ -61,6 +61,14 @@ const listarLevantamientosSchema = z.object({
 const leerLevantamientoSchema = z.object({
   levantamiento_id: z.number().int().describe("ID del levantamiento (sale de listar_levantamientos)"),
 });
+const listarCitasSchema = z.object({
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fecha inicial AAAA-MM-DD (hora Colombia). Por defecto: hoy"),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fecha final AAAA-MM-DD, incluida. Por defecto: sin límite"),
+  cliente_id: z.number().int().optional().describe("Solo las citas de este cliente"),
+  estado: z.enum(["pendiente", "confirmada", "enviada", "completada", "cancelada", "reagendamiento_solicitado"]).optional().describe("Solo las citas en este estado. Por defecto salen todas menos las canceladas"),
+  limite: z.number().int().min(1).max(200).optional().describe("Máximo de resultados (50 por defecto)"),
+});
+
 const estimarCocinaSchema = z.object({
   levantamiento_id: z.number().int().describe("ID del levantamiento con medidas de cocina"),
   ...opcionesCocinaShape,
@@ -230,9 +238,47 @@ const HERRAMIENTAS: Herramienta[] = [
     },
   },
   {
+    name: "listar_citas",
+    title: "Listar citas de medición",
+    description: "SOLO LECTURA. Lista las citas de toma de medidas agendadas, de la más próxima a la más lejana: ID, cliente, WhatsApp, dirección, fecha y hora (Colombia), estado, tipos de trabajo, medidor, notas y enlace de la cita. Por defecto desde hoy y sin las canceladas.",
+    schema: listarCitasSchema,
+    async run(a: z.infer<typeof listarCitasSchema>) {
+      const { getDb } = await import("./db");
+      const { appointments, appointmentWorkTypes, clients, users } = await import("../drizzle/schema");
+      const { and, eq, isNull, inArray } = await import("drizzle-orm");
+      const { fechaDeCita } = await import("./google-calendar");
+      const d = await getDb();
+      if (!d) throw new Error("Base de datos no disponible");
+      const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);   // fecha de hoy en Colombia
+      const desde = new Date(`${a.desde || hoy}T00:00:00-05:00`).getTime();
+      const hasta = a.hasta ? new Date(`${a.hasta}T23:59:59-05:00`).getTime() : Infinity;
+      const filas = await d.select().from(appointments).where(and(isNull(appointments.deletedAt), eq(appointments.dataOrigin, "manual"), a.cliente_id ? eq(appointments.clientId, a.cliente_id) : undefined, a.estado ? eq(appointments.status, a.estado) : undefined));
+      const citas = filas.map((x: any) => ({ x, f: fechaDeCita(x.scheduledDate) }))
+        .filter((c) => c.f && c.f.getTime() >= desde && c.f.getTime() <= hasta && (a.estado || c.x.status !== "cancelada"))
+        .sort((p, q) => p.f!.getTime() - q.f!.getTime()).slice(0, a.limite ?? 50);
+      if (!citas.length) return "No hay citas en ese rango.";
+      const ids = citas.map((c) => c.x.id), cids = Array.from(new Set(citas.map((c) => c.x.clientId)));
+      const tipos = await d.select().from(appointmentWorkTypes).where(inArray(appointmentWorkTypes.appointmentId, ids));
+      const cls = await d.select().from(clients).where(inArray(clients.id, cids));
+      const meds = await d.select({ id: users.id, name: users.name }).from(users);
+      const base = process.env.APP_URL || "https://innovar-cocinas.onrender.com";
+      const fmt = (f: Date) => f.toLocaleString("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: true });
+      return JSON.stringify(citas.map(({ x, f }) => {
+        const c: any = cls.find((k: any) => k.id === x.clientId);
+        return {
+          id: x.id, cliente_id: x.clientId, cliente: c?.name, whatsapp: c?.whatsappPhone, direccion: c?.address || null,
+          fecha: new Date(f!.getTime() - 5 * 3600_000).toISOString().slice(0, 10), hora: new Date(f!.getTime() - 5 * 3600_000).toISOString().slice(11, 16), cuando: fmt(f!),
+          estado: x.status, tipos_trabajo: tipos.filter((t: any) => t.appointmentId === x.id).map((t: any) => t.workType),
+          medidor: meds.find((u: any) => u.id === x.assignedMedidorId)?.name || null, notas: x.notes || null,
+          enlace_cita: x.appointmentToken ? `${base}/cita?token=${x.appointmentToken}` : null,
+        };
+      }), null, 2);
+    },
+  },
+  {
     name: "agendar_cita_medicion",
     title: "Agendar cita de medición",
-    description: "Agenda la visita de toma de medidas para un cliente existente y la asigna al medidor «Medidor Innovar», de modo que le aparezca en su portal y reciba la notificación. Valida que el horario esté libre; si está ocupado o el día no es de visita, responde con el motivo.",
+    description: "Agenda la visita de toma de medidas para un cliente existente y la asigna al medidor «Medidor Innovar», de modo que le aparezca en su portal y reciba la notificación. Valida que el horario esté libre; si el CRM tiene conectado Google Calendar, crea solo el evento con avisos 1 día y 1 hora antes; si está ocupado o el día no es de visita, responde con el motivo.",
     schema: agendarCitaSchema,
     async run(a: z.infer<typeof agendarCitaSchema>, caller) {
       const db = await import("./db");

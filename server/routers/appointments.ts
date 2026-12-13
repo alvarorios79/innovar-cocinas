@@ -72,6 +72,9 @@ export const appointmentsRouter = router({
           }
         }
 
+        // Evento en Google Calendar (con avisos 1 día y 1 hora antes); no bloquea ni puede fallar la cita
+        void import("../google-calendar").then(m => m.sincronizarCitaConCalendario(appointmentId)).catch(() => {});
+
         // Desde aquí la cita YA está guardada: nada de lo que sigue puede devolver error
         // al usuario (si no, cree que falló, reintenta y quedan citas repetidas o confusas).
         let client: Awaited<ReturnType<typeof db.getClientById>> | undefined;
@@ -556,6 +559,7 @@ export const appointmentsRouter = router({
         await drizzleDb.update(appointmentsTable)
           .set({ assignedMedidorId: input.medidorId })
           .where(eq(appointmentsTable.id, input.appointmentId));
+        void import("../google-calendar").then(m => m.sincronizarCitaConCalendario(input.appointmentId)).catch(() => {});   // el evento muestra el medidor
 
         // -- Notificar al medidor cuando le asignan una cita
         if (input.medidorId) {

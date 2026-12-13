@@ -296,6 +296,7 @@ export async function updateAppointment(id: number, data: Partial<InsertAppointm
   if (!db) throw new Error("Database not available");
 
   await db.update(appointments).set(data).where(eq(appointments.id, id));
+  void import("./google-calendar").then(m => m.sincronizarCitaConCalendario(id)).catch(() => {});   // Google Calendar al día (no bloquea)
 }
 
 export async function deleteAppointment(id: number) {
@@ -303,6 +304,7 @@ export async function deleteAppointment(id: number) {
   if (!db) throw new Error("Database not available");
 
   await db.update(appointments).set({ deletedAt: new Date().toISOString() }).where(eq(appointments.id, id));
+  void import("./google-calendar").then(m => m.sincronizarCitaConCalendario(id)).catch(() => {});
 }
 
 export async function createAppointmentWorkType(workType: InsertAppointmentWorkType) {
@@ -2831,6 +2833,7 @@ export async function restoreAppointment(id: number, _userId?: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   await db.update(appointments).set({ deletedAt: null }).where(eq(appointments.id, id));
+  void import("./google-calendar").then(m => m.sincronizarCitaConCalendario(id)).catch(() => {});
 }
 
 export async function restoreTask(id: number, _userId?: number) {

@@ -32,13 +32,46 @@ const crearClienteSchema = z.object({
   cedula: z.string().optional().describe("Cédula o NIT (opcional)"),
 });
 
+const gamaEnum = z.enum(["estandar", "premium", "deluxe"]);
+const piedraEnum = z.enum(["granito", "cuarzo", "sinterizado"]);
+const opcionesCocinaShape = {
+  gama: gamaEnum.describe("Gama de la cocina: estandar, premium o deluxe (cambia el precio por metro lineal)"),
+  piedra_meson: piedraEnum.optional().describe("Piedra del mesón. Si no se da, la cocina se cotiza SIN mesón"),
+  piedra_isla: piedraEnum.optional().describe("Piedra de la isla (si el levantamiento trae isla). Sin esto solo se cobra la madera"),
+  piedra_barra: piedraEnum.optional().describe("Piedra de la barra (si el levantamiento trae barra)"),
+  led_metros: z.number().nonnegative().optional().describe("Metros de luz LED"),
+  modulos_altos: z.object({
+    nevecon: z.boolean().optional(), nevera: z.boolean().optional(), alacena_entrepanos: z.boolean().optional(),
+    alacena_herraje: z.boolean().optional(), torre_hornos: z.boolean().optional(),
+  }).optional().describe("Módulos altos que lleva la cocina; descuentan metros lineales y suman su precio"),
+  incluir_transporte: z.boolean().optional().describe("true para sumar transporte e imprevistos"),
+  desmonte: z.boolean().optional().describe("true si hay que desmontar la cocina existente"),
+};
+
+const listarLevantamientosSchema = z.object({
+  cliente_id: z.number().int().optional().describe("Solo los levantamientos de este cliente"),
+  solo_listos_para_cotizar: z.boolean().optional().describe("true = solo los que el medidor ya envió y aún no tienen cotización (estado «enviada»)"),
+  limite: z.number().int().min(1).max(100).optional().describe("Máximo de resultados (30 por defecto)"),
+});
+const leerLevantamientoSchema = z.object({
+  levantamiento_id: z.number().int().describe("ID del levantamiento (sale de listar_levantamientos)"),
+});
+const estimarCocinaSchema = z.object({
+  levantamiento_id: z.number().int().describe("ID del levantamiento con medidas de cocina"),
+  ...opcionesCocinaShape,
+});
+
 const crearCotizacionSchema = z.object({
   cliente_id: z.number().int().describe("ID del cliente (sale de crear_cliente)"),
+  cocina_desde_levantamiento: z.object({
+    levantamiento_id: z.number().int().describe("ID del levantamiento del que se toman las medidas de la cocina"),
+    ...opcionesCocinaShape,
+  }).optional().describe("Si se da, se agrega como PRIMER ítem la cocina integral calculada con el Motor de precios a partir de las medidas del levantamiento (mismo cobro que el CRM, sin pintado alto brillo ni acabados especiales)"),
   items: z.array(z.object({
     descripcion: z.string().min(3).describe("Qué incluye este ítem (ej. «Cocina integral en L, 4,2 m, acabado Premium»)"),
     cantidad: z.number().positive().default(1).describe("Cantidad (1 por defecto)"),
     valor_unitario: z.number().nonnegative().describe("Precio de una unidad en pesos colombianos, sin puntos ni comas"),
-  })).min(1).describe("Ítems de la cotización"),
+  })).default([]).describe("Ítems escritos a mano (descripción, cantidad y valor). Puede ir vacío si se usa cocina_desde_levantamiento"),
   tipo_producto: z.enum(["cocina", "closet", "puerta", "centro_tv", "mesones", "mueble_cocina", "otro"]).optional()
     .describe("Tipo de producto principal (por defecto «otro»)"),
   descuento_porcentaje: z.number().min(0).max(100).optional().describe("Descuento en % (opcional)"),
@@ -73,13 +106,89 @@ const HERRAMIENTAS: Herramienta[] = [
     },
   },
   {
+    name: "listar_levantamientos",
+    title: "Listar levantamientos",
+    description: "SOLO LECTURA. Lista los levantamientos (visitas técnicas del medidor): por cliente y/o los «listos para cotizar» (estado «enviada»: el medidor ya los envió y todavía no tienen cotización). Devuelve ID, cliente, tipo de trabajo, estado y fecha. Para ver las medidas usa leer_levantamiento.",
+    schema: listarLevantamientosSchema,
+    async run(a: z.infer<typeof listarLevantamientosSchema>) {
+      const { getDb } = await import("./db");
+      const { technicalVisits } = await import("../drizzle/schema");
+      const { and, isNull, eq, desc } = await import("drizzle-orm");
+      const d = await getDb();
+      if (!d) throw new Error("Base de datos no disponible");
+      const cond: any[] = [isNull(technicalVisits.deletedAt)];
+      if (a.cliente_id) cond.push(eq(technicalVisits.clientId, a.cliente_id));
+      if (a.solo_listos_para_cotizar) cond.push(eq(technicalVisits.status, "enviada"));
+      const rows = await d.select().from(technicalVisits).where(and(...cond)).orderBy(desc(technicalVisits.createdAt)).limit(a.limite ?? 30);
+      if (!rows.length) return "No hay levantamientos con ese filtro.";
+      const { cocinaDeLevantamiento } = await import("../shared/cocinaParedes");
+      const { closetsDeLevantamiento } = await import("../shared/closetLevantamiento");
+      const lineas = rows.map((r: any) => {
+        const m = r.measurements || {};
+        const partes: string[] = [];
+        const c = cocinaDeLevantamiento(m); if (c) partes.push(`cocina ${c.layout || ""} inf ${c.lowerMeters} m / sup ${c.upperMeters} m`.replace("  ", " "));
+        const n = closetsDeLevantamiento(m).length; if (n) partes.push(`${n} closet${n > 1 ? "s" : ""}`);
+        return `#${r.id} · ${r.clientName}${r.clientId ? ` (cliente_id ${r.clientId})` : " (sin cliente en el CRM)"} · ${r.workType} · estado: ${r.status}${r.quotationId ? ` · ya tiene cotización ${r.quotationId}` : ""} · ${String(r.createdAt).slice(0, 10)}${partes.length ? ` · ${partes.join("; ")}` : ""}`;
+      });
+      return `${rows.length} levantamiento(s):\n${lineas.join("\n")}`;
+    },
+  },
+  {
+    name: "leer_levantamiento",
+    title: "Leer levantamiento completo",
+    description: "SOLO LECTURA. Trae un levantamiento completo: datos del cliente y de la obra, TODAS las medidas tal como las tomó el medidor (JSON), la lectura ya interpretada de la cocina (paredes, metros inferiores/superiores, descuento de esquinas, isla, barra, ventanas) y de los closets, checklist, evaluación técnica, observaciones, notas y las fotos con su categoría y enlace. No modifica nada.",
+    schema: leerLevantamientoSchema,
+    async run(a: z.infer<typeof leerLevantamientoSchema>, caller) {
+      const v: any = await caller.technicalVisits.getById({ visitId: a.levantamiento_id });
+      const { cocinaDeLevantamiento } = await import("../shared/cocinaParedes");
+      const { closetsDeLevantamiento } = await import("../shared/closetLevantamiento");
+      const m = v.measurements || {};
+      const salida = {
+        id: Number(v.id), estado: v.status, tipo_trabajo: v.workType, cita_id: v.appointmentId, cliente_id: v.clientId, cotizacion_id: v.quotationId, proyecto_id: v.projectId,
+        cliente: { nombre: v.clientName, telefono: v.clientPhone, correo: v.clientEmail, cedula: v.clientIdentificationNumber, direccion: v.clientAddress, ciudad: v.visitCity },
+        ubicacion_gps: v.geoLat != null ? { lat: v.geoLat, lng: v.geoLng } : null,
+        creado: v.createdAt, enviado: v.submittedAt,
+        medidas_crudas: m,
+        cocina_interpretada: cocinaDeLevantamiento(m),
+        closets_interpretados: closetsDeLevantamiento(m),
+        checklist: v.checklist, evaluacion_tecnica: v.technicalEvaluation, observaciones_criticas: v.criticalObservations, notas: v.notes,
+        fotos: (v.photos || []).map((p: any) => ({ categoria: p.category, descripcion: p.caption, url: p.url })),
+        pdfs: (v.pdfs || []).map((p: any) => ({ nombre: p.fileName, url: p.url })),
+      };
+      return JSON.stringify(salida, null, 2);
+    },
+  },
+  {
+    name: "estimar_cocina_levantamiento",
+    title: "Estimar precio de la cocina de un levantamiento",
+    description: "SOLO LECTURA (no crea nada). Calcula el precio de la cocina integral de un levantamiento con el Motor de precios del CRM: inferiores y superiores por metro lineal según la gama, módulos altos, mesón, isla, barra, LED y transporte. Devuelve el total, el desglose y los metros usados, para revisarlo antes de crear la cotización con crear_cotizacion (cocina_desde_levantamiento). No incluye pintado alto brillo ni acabados especiales.",
+    schema: estimarCocinaSchema,
+    async run(a: z.infer<typeof estimarCocinaSchema>, caller) {
+      const { levantamiento_id, ...op } = a;
+      const v: any = await caller.technicalVisits.getById({ visitId: levantamiento_id });
+      const est = await (await import("./mcp-cocina")).estimarCocina(v.measurements || {}, op);
+      return JSON.stringify({ total: est.total, total_formateado: pesos(est.total), desglose: est.desglose, medidas_usadas: est.resumen, descripcion_que_llevaria: est.descripcion }, null, 2);
+    },
+  },
+  {
     name: "crear_cotizacion",
     title: "Crear cotización",
-    description: "Crea una cotización en BORRADOR para un cliente existente, con ítems de descripción, cantidad y valor escritos a mano (no usa el motor de precios del configurador). Queda visible en la pantalla Cotizaciones del CRM para revisarla, ajustarla y enviarla. No la envía al cliente.",
+    description: "Crea una cotización en BORRADOR para un cliente existente. Dos formas, combinables: (1) cocina_desde_levantamiento: arma la cocina integral con el Motor de precios a partir de las medidas de un levantamiento (el levantamiento NO se modifica); (2) items escritos a mano (descripción, cantidad y valor). Queda visible en la pantalla Cotizaciones del CRM para revisarla, ajustarla y enviarla. No la envía al cliente.",
     schema: crearCotizacionSchema,
     async run(a: z.infer<typeof crearCotizacionSchema>, caller, actor) {
-      const items = a.items.map((it, i) => ({
-        itemNumber: i + 1,
+      const items: any[] = [];
+      if (a.cocina_desde_levantamiento) {
+        const { levantamiento_id, ...op } = a.cocina_desde_levantamiento;
+        const v: any = await caller.technicalVisits.getById({ visitId: levantamiento_id });
+        const est = await (await import("./mcp-cocina")).estimarCocina(v.measurements || {}, op);
+        items.push({
+          itemNumber: 1, itemType: "cocina", description: est.descripcion, quantity: "1", totalPrice: est.total,
+          includesFixedCosts: est.includesFixedCosts, fixedCostsAmount: est.fixedCostsAmount, kitchenConfig: est.kitchenConfig,
+        });
+      }
+      if (!items.length && !a.items.length) throw new Error("Falta al menos un ítem o cocina_desde_levantamiento.");
+      a.items.forEach((it) => items.push({
+        itemNumber: items.length + 1,
         itemType: a.tipo_producto || "otro",
         description: it.descripcion,
         quantity: String(it.cantidad ?? 1),
@@ -89,7 +198,7 @@ const HERRAMIENTAS: Herramienta[] = [
       const r: any = await caller.quotations.create({
         clientId: a.cliente_id,
         vendorName: actor.name || "Innovar",
-        productType: a.tipo_producto || "otro",
+        productType: a.cocina_desde_levantamiento ? "cocina" : (a.tipo_producto || "otro"),
         discountPercent: a.descuento_porcentaje ?? 0,
         includeIva: a.incluye_iva ?? false,
         generalNotes: a.notas,
@@ -169,7 +278,7 @@ async function manejar(msg: any, req: Request, res: Response) {
         protocolVersion: PROTOCOL_VERSIONS.includes(pedida) ? pedida : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: "CRM de Innovar Cocinas de Diseño. Flujo: 1) crear_cliente, 2) crear_cotizacion y/o agendar_cita_medicion con el ID del cliente. Habla siempre en español.",
+        instructions: "CRM de Innovar Cocinas de Diseño. Flujo: crear_cliente; agendar_cita_medicion; listar_levantamientos y leer_levantamiento (solo lectura) para ver lo que midió el medidor; estimar_cocina_levantamiento para el precio; crear_cotizacion (puede armar la cocina sola con cocina_desde_levantamiento). Habla siempre en español.",
       } };
     }
     case "ping": return { jsonrpc: "2.0", id, result: {} };

@@ -29,6 +29,7 @@ import { runMigrations } from "../migrations";
 import { registerPortfolioRoutes } from "../portfolio-routes";
 import { registerFileDownloadRoutes } from "../file-download-routes";
 import { registerWebIntakeRoutes } from "../web-intake-routes";
+import { registerMcpRoutes } from "../mcp-routes";
 import { registerPortfolioExportRoutes } from "../portfolio-export-routes";
 import { registerShowcaseRoutes } from "../showcase-routes";
 import { registerEjemplosRoutes } from "../ejemplos-routes";
@@ -63,6 +64,7 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   // Contactos de la página web: va antes de express.json (verifica la firma sobre el cuerpo exacto)
   registerWebIntakeRoutes(app);
+  registerMcpRoutes(app); // servidor MCP (crear cliente, cotización, agendar cita); apagado sin MCP_SECRET
   registerWebPricesRoutes(app);
   registerPortfolioExportRoutes(app);
   registerShowcaseRoutes(app);

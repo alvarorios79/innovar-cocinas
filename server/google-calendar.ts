@@ -36,6 +36,34 @@ export function calendarioActivo(): boolean {
   return !!(credenciales() && (process.env.GOOGLE_CALENDAR_ID || "").trim());
 }
 
+/** Revisa cada eslabón (variables, clave, token, calendario) y dice en palabras dónde falla. NUNCA muestra la clave. Solo lectura. */
+export async function diagnosticarCalendario(): Promise<string> {
+  const out: string[] = [];
+  const raw = (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "").trim();
+  const cal = (process.env.GOOGLE_CALENDAR_ID || "").trim();
+  out.push(raw ? `✔ GOOGLE_SERVICE_ACCOUNT_JSON existe (${raw.length} caracteres, empieza por «${raw.slice(0, 1)}»)` : "✘ GOOGLE_SERVICE_ACCOUNT_JSON NO existe o está vacía en Render");
+  out.push(cal ? `✔ GOOGLE_CALENDAR_ID = ${cal}` : "✘ GOOGLE_CALENDAR_ID NO existe o está vacía en Render");
+  if (!raw || !cal) return out.join("\n");
+  let c: Credenciales | null = null;
+  try {
+    const j = JSON.parse(raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8"));
+    out.push(`✔ El JSON se lee bien. Cuenta de servicio: ${j.client_email || "(sin client_email)"} · tipo: ${j.type || "?"}`);
+    if (!j.client_email) out.push("✘ Al JSON le falta client_email: no es la clave de una cuenta de servicio");
+    else if (!j.private_key) out.push("✘ Al JSON le falta private_key: se pegó incompleto");
+    else c = { client_email: j.client_email, private_key: String(j.private_key).replace(/\\n/g, "\n") };
+  } catch (e: any) {
+    out.push(`✘ El JSON NO se puede leer (${e?.message}). Se pegó incompleto o modificado: hay que pegar TODO el archivo, desde { hasta }`);
+  }
+  if (!c) return out.join("\n");
+  try { await tokenGoogle(c); out.push("✔ Google aceptó la clave (token obtenido)"); }
+  catch (e: any) { out.push(`✘ Google no aceptó la clave: ${e?.message}`); return out.join("\n"); }
+  try {
+    const r = await llamar("GET", null);
+    out.push(r.status === 200 ? "✔ El calendario responde y está compartido con la cuenta de servicio" : `✘ Calendario ${cal}: Google respondió ${r.status} (${r.data?.error?.message || "sin detalle"}). 404 = correo del calendario mal escrito o no compartido; 403 = falta permiso «Hacer cambios en eventos» o la API de Calendar no está activa`);
+  } catch (e: any) { out.push(`✘ No se pudo consultar el calendario: ${e?.message}`); }
+  return out.join("\n");
+}
+
 /** Id del evento de una cita (solo a–v y 0–9, mínimo 5 caracteres). */
 export function idEventoDeCita(citaId: number): string {
   return `innovarcita${citaId}`;
@@ -157,7 +185,8 @@ async function sincronizar(citaId: number) {
  * si Google falla, solo queda el aviso en el registro del servidor y la cita se guarda igual.
  */
 export function sincronizarCitaConCalendario(citaId: number): void {
-  if (!calendarioActivo() || !Number.isFinite(citaId)) return;
+  if (!Number.isFinite(citaId)) return;
+  if (!calendarioActivo()) { if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_CALENDAR_ID) console.warn(`[Calendar] Apagado: falta una variable o la clave no se puede leer (cita ${citaId} sin evento). Use la herramienta diagnostico_calendario del MCP.`); return; }
   const anterior = cola.get(citaId) ?? Promise.resolve();
   const p = anterior.catch(() => {}).then(() => sincronizar(citaId)).catch((e) => console.error(`[Calendar] No se pudo sincronizar la cita ${citaId}:`, e?.message || e)).finally(() => { if (cola.get(citaId) === p) cola.delete(citaId); });
   cola.set(citaId, p);

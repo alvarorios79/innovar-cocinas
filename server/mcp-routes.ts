@@ -238,6 +238,13 @@ const HERRAMIENTAS: Herramienta[] = [
     },
   },
   {
+    name: "diagnostico_calendario",
+    title: "Diagnóstico de Google Calendar",
+    description: "SOLO LECTURA. Revisa paso a paso si el CRM puede escribir en Google Calendar (variables de Render, clave de la cuenta de servicio, permiso sobre el calendario) y dice dónde falla. Nunca muestra la clave.",
+    schema: z.object({}),
+    async run() { return (await import("./google-calendar")).diagnosticarCalendario(); },
+  },
+  {
     name: "listar_citas",
     title: "Listar citas de medición",
     description: "SOLO LECTURA. Lista las citas de toma de medidas agendadas, de la más próxima a la más lejana: ID, cliente, WhatsApp, dirección, fecha y hora (Colombia), estado, tipos de trabajo, medidor, notas y enlace de la cita. Por defecto desde hoy y sin las canceladas.",

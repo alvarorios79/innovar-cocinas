@@ -5,38 +5,46 @@ const f = (y: number, m: number, d: number) => new Date(y, m - 1, d, 9, 0, 0);
 const ymd = (x: Date) => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
 const base = (o: Partial<EntradaSeguimiento> = {}): EntradaSeguimiento => ({ status: "sent", sentAt: f(2026, 11, 2), createdAt: f(2026, 11, 2), validUntil: f(2026, 11, 17), approvedAt: null, hayProyecto: false, archivado: false, logs: [], ...o });
 
-describe("Seguimiento de cotizaciones enviadas", () => {
-  it("el primer mensaje corresponde a los 2 días hábiles", () => {
-    const p = siguientePaso(base(), f(2026, 11, 3))!;   // lunes 2 nov enviada (festivo el 2 de noviembre 2026: Todos los Santos se traslada al lunes 2)
+describe("Seguimiento de cotizaciones enviadas (3 mensajes, bien espaciados)", () => {
+  it("el primer mensaje corresponde a los 3 días hábiles", () => {
+    const p = siguientePaso(base(), f(2026, 11, 3))!;   // enviada el lunes 2 nov (festivo)
     expect(p.step).toBe("s1");
     expect(p.porEnviar).toBe(false);
-    const q = siguientePaso(base(), f(2026, 11, 6))!;
+    const q = siguientePaso(base(), f(2026, 11, 9))!;
     expect(q.step).toBe("s1");
     expect(q.porEnviar).toBe(true);
   });
-  it("después de enviar un mensaje, el siguiente espera al menos 2 días hábiles", () => {
-    const p = siguientePaso(base({ logs: [{ step: "s1", at: f(2026, 11, 6) }] }), f(2026, 11, 9))!;
-    expect(p.step).toBe("s2");
-    expect(p.due.getTime()).toBeGreaterThanOrEqual(f(2026, 11, 10).getTime() - 86400000);
+  it("después del primer mensaje, el aviso de vencimiento espera al menos 5 días hábiles", () => {
+    const p = siguientePaso(base({ logs: [{ step: "s1", at: f(2026, 11, 9) }] }), f(2026, 11, 10))!;
+    expect(p.step).toBe("s4");
+    expect(p.porEnviar).toBe(false);
+    expect(p.due.getTime()).toBeGreaterThanOrEqual(f(2026, 11, 16).getTime() - 86400000);
   });
   it("si ya pasaron varias fechas, no se acumulan: aparece solo el último paso que corresponde", () => {
-    const p = siguientePaso(base(), f(2026, 11, 13))!;
-    expect(["s3", "s4"]).toContain(p.step);
+    const p = siguientePaso(base(), f(2026, 11, 16))!;
+    expect(p.step).toBe("s4");
     expect(p.porEnviar).toBe(true);
   });
   it("el aviso de vencimiento ofrece ampliar 7 días con el mismo precio", () => {
-    const p = siguientePaso(base({ logs: [{ step: "s1", at: f(2026, 11, 5) }, { step: "s2", at: f(2026, 11, 9) }, { step: "s3", at: f(2026, 11, 11) }] }), f(2026, 11, 13))!;
+    const p = siguientePaso(base({ logs: [{ step: "s1", at: f(2026, 11, 5) }] }), f(2026, 11, 16))!;
     expect(p.step).toBe("s4");
     expect(ymd(p.extension!)).toBe("2026-11-24");
   });
-  it("el cierre amable solo después del aviso de vencimiento", () => {
-    const logs = [{ step: "s1", at: f(2026, 11, 5) }, { step: "s2", at: f(2026, 11, 9) }, { step: "s3", at: f(2026, 11, 11) }];
-    expect(siguientePaso(base({ logs }), f(2026, 11, 16))!.step).not.toBe("s5");
-    const conS4 = siguientePaso(base({ validUntil: f(2026, 11, 24), logs: [...logs, { step: "s4", at: f(2026, 11, 13), extendedUntil: f(2026, 11, 24) }] }), f(2026, 11, 20))!;
-    expect(conS4.step).toBe("s5");
+  it("una cotización recién enviada con la validez a punto de vencer no recibe de inmediato el aviso de vencimiento", () => {
+    const e = base({ sentAt: f(2026, 12, 14), validUntil: f(2026, 12, 15) });
+    const p = siguientePaso(e, f(2026, 12, 14))!;
+    expect(p.porEnviar).toBe(false);
   });
-  it("no se avisa si está vencida, archivada, con seguimiento cerrado o ya aprobada con proyecto", () => {
-    expect(siguientePaso(base(), f(2026, 12, 1))).toBeNull();
+  it("el cierre amable sale 5 días hábiles DESPUÉS de vencer y solo si ya se avisó el vencimiento", () => {
+    const logs = [{ step: "s1", at: f(2026, 11, 5) }];
+    expect(siguientePaso(base({ logs }), f(2026, 12, 1))).toBeNull();
+    const conS4 = base({ validUntil: f(2026, 11, 17), logs: [...logs, { step: "s4", at: f(2026, 11, 13) }] });
+    expect(siguientePaso(conS4, f(2026, 11, 18))).toMatchObject({ step: "s5", porEnviar: false });
+    expect(siguientePaso(conS4, f(2026, 11, 26))).toMatchObject({ step: "s5", porEnviar: true });
+    expect(siguientePaso(conS4, f(2027, 1, 20))).toBeNull();   // más de un mes después ya no se avisa
+    expect(siguientePaso({ ...conS4, logs: [...conS4.logs, { step: "s5", at: f(2026, 11, 26) }] }, f(2026, 11, 27))).toBeNull();
+  });
+  it("no se avisa si está archivada, con seguimiento cerrado o ya aprobada con proyecto", () => {
     expect(siguientePaso(base({ archivado: true }), f(2026, 11, 6))).toBeNull();
     expect(siguientePaso(base({ logs: [{ step: "cierre", at: f(2026, 11, 5) }] }), f(2026, 11, 6))).toBeNull();
     expect(siguientePaso(base({ status: "approved", approvedAt: f(2026, 11, 4), hayProyecto: true }), f(2026, 11, 6))).toBeNull();

@@ -3,7 +3,8 @@
 //
 // Objetivo: que ninguna cotización se venza sin que el equipo haya preguntado, con calma, qué pasó, y ayudar a rescatarla.
 // Reglas acordadas con Álvaro:
-//  · Pocos mensajes y bien espaciados (nunca atosigar): máximo 5 por cotización enviada y 3 por cotización aprobada sin anticipo.
+//  · Pocos mensajes y bien espaciados (nunca atosigar): máximo 3 por cotización enviada (confirmar que llegó, aviso de vencimiento con opción
+//    de ampliar y cierre amable 5 días hábiles DESPUÉS de vencer; mínimo 5 días hábiles entre uno y otro) y 3 por cotización aprobada sin anticipo.
 //  · Mensajes cercanos, prudentes y respetuosos (se tratan de «usted»).
 //  · Los últimos mensajes son la estrategia de rescate: se extiende la validez 7 días SIN cambiar el precio (una sola vez),
 //    pero nunca más allá del 15 de diciembre (en enero suben los precios).
@@ -16,9 +17,14 @@ import { esDiaHabil, sumarDiasHabiles } from "./festivosColombia";
 export type TipoSeguimiento = "seguimiento" | "anticipo";
 export type PasoSeguimiento = "s1" | "s2" | "s3" | "s4" | "s5" | "a1" | "a2" | "a3";
 
-export const PASOS_SEGUIMIENTO: PasoSeguimiento[] = ["s1", "s2", "s3", "s4", "s5"];
+// s2 y s3 ya no se ofrecen (sus ideas pasaron al aviso de vencimiento); siguen existiendo para leer registros y mensajes antiguos.
+export const PASOS_SEGUIMIENTO: PasoSeguimiento[] = ["s1", "s4", "s5"];
 export const PASOS_ANTICIPO: PasoSeguimiento[] = ["a1", "a2", "a3"];
-export const DIAS_MINIMOS_ENTRE_MENSAJES = 2;   // días hábiles entre un mensaje y el siguiente
+export const DIAS_MINIMOS_ENTRE_MENSAJES = 5;   // días hábiles entre un mensaje y el siguiente (cotización enviada)
+export const DIAS_MINIMOS_ENTRE_MENSAJES_ANTICIPO = 2;
+export const DIAS_PRIMER_MENSAJE = 3;           // días hábiles después de enviar la cotización
+export const DIAS_CIERRE_DESPUES_DE_VENCER = 5;  // días hábiles después de la fecha de vencimiento
+export const DIAS_MAX_CIERRE = 30;               // más allá de un mes desde el vencimiento ya no se avisa
 export const DIAS_EXTENSION = 7;
 export const DIAS_MAX_ANTICIPO = 30;   // más allá de un mes desde la aprobación ya no se avisa (sigue titilando en la lista)
 
@@ -27,7 +33,7 @@ export const ETIQUETA_PASO: Record<PasoSeguimiento, string> = {
   s2: "Preguntar si pudo revisarla",
   s3: "Dejar la puerta abierta a ajustes",
   s4: "Aviso de vencimiento + ampliar validez",
-  s5: "Cierre amable",
+  s5: "Cierre amable (después de vencer)",
   a1: "Agradecer la aprobación y acompañar el anticipo",
   a2: "Resolver dudas del anticipo",
   a3: "Recordar el anticipo para iniciar",
@@ -104,7 +110,7 @@ export function siguientePaso(e: EntradaSeguimiento, hoy: Date = new Date()): Pa
     if (!pend.length) return null;
     const vencidos = pend.filter(p => base[p].getTime() <= hoyIni.getTime());
     const elegido = vencidos.length ? vencidos[vencidos.length - 1] : pend[0];
-    const due = max(base[elegido], despuesDe(ultimo, DIAS_MINIMOS_ENTRE_MENSAJES));
+    const due = max(base[elegido], despuesDe(ultimo, DIAS_MINIMOS_ENTRE_MENSAJES_ANTICIPO));
     return { tipo: "anticipo", step: elegido, due, porEnviar: due.getTime() <= hoyIni.getTime(), extension: null };
   }
 
@@ -112,22 +118,28 @@ export function siguientePaso(e: EntradaSeguimiento, hoy: Date = new Date()): Pa
   if (e.status !== "sent") return null;
   const S = e.sentAt ?? e.createdAt;
   const V = e.validUntil ?? sumarDias(S, 15);
-  if (finDia(V).getTime() < hoy.getTime()) return null;   // vencida: ya no se avisa
+  const vencida = finDia(V).getTime() < hoy.getTime();
+  const ultimoContacto = ultimo;
+
+  // Vencida: solo queda el cierre amable (si ya se avisó el vencimiento), 5 días hábiles después de vencer y sin acumular
+  if (vencida) {
+    if (!hechos.has("s4") || hechos.has("s5")) return null;
+    if (hoy.getTime() - V.getTime() > DIAS_MAX_CIERRE * 86400000) return null;
+    const due = max(sumarDiasHabiles(V, DIAS_CIERRE_DESPUES_DE_VENCER), despuesDe(ultimoContacto, DIAS_MINIMOS_ENTRE_MENSAJES));
+    return { tipo: "seguimiento", step: "s5", due, porEnviar: due.getTime() <= hoyIni.getTime(), extension: null };
+  }
+
   const yaAmpliada = e.logs.some(l => !!l.extendedUntil);
-  const base: Record<string, Date> = {
-    s1: sumarDiasHabiles(S, 2), s2: sumarDiasHabiles(S, 5), s3: sumarDiasHabiles(S, 8),
-    s4: restarDiasHabiles(V, 2),
-    s5: restarDiasHabiles(V, 2),
-  };
-  const pend = PASOS_SEGUIMIENTO.filter(p => !hechos.has(p) && (p !== "s5" || hechos.has("s4")));
+  const base: Record<string, Date> = { s1: sumarDiasHabiles(S, DIAS_PRIMER_MENSAJE), s4: restarDiasHabiles(V, 2) };
+  const pend = (["s1", "s4"] as PasoSeguimiento[]).filter(p => !hechos.has(p));
   if (!pend.length) return null;
   // Si las fechas ya pasaron, se salta a la última que corresponde: no se acumulan mensajes atrasados
   const vencidos = pend.filter(p => base[p].getTime() <= hoyIni.getTime());
   const elegido = vencidos.length ? vencidos[vencidos.length - 1] : pend[0];
-  // Siempre hay 2 días hábiles de calma desde el último contacto; si aún no se ha escrito nada, cuenta el envío de la cotización
+  // Siempre hay calma: 5 días hábiles desde el último mensaje; si aún no se ha escrito nada, 3 desde el envío de la cotización
   // (así una cotización recién enviada o rescatada no recibe de inmediato el «aviso de vencimiento»).
-  let due = max(base[elegido], despuesDe(ultimo ?? S, DIAS_MINIMOS_ENTRE_MENSAJES));
-  // Nunca después del vencimiento: como mucho, el último día hábil de validez
+  let due = max(base[elegido], ultimo ? despuesDe(ultimo, DIAS_MINIMOS_ENTRE_MENSAJES) : sumarDiasHabiles(S, DIAS_PRIMER_MENSAJE));
+  // Nunca después del vencimiento: como mucho, el último día de validez
   if (due.getTime() > finDia(V).getTime()) due = max(inicioDia(V), despuesDe(ultimo ?? S, 1));
   const extension = elegido === "s4" ? proponerExtension(V, yaAmpliada) : null;
   return { tipo: "seguimiento", step: elegido, due, porEnviar: due.getTime() <= hoyIni.getTime(), extension };
@@ -155,11 +167,11 @@ export function mensajeSeguimiento(paso: PasoSeguimiento, c: ContextoMensaje): s
       return `Hola ${c.nombre}, no quiero ser insistente, solo dejarle la puerta abierta 🙂 Si desea ajustar algo de la cotización (módulos, colores, mesón o medidas), con gusto la actualizamos.${c.vence ? ` Su cotización sigue vigente hasta el ${c.vence}.` : ""}\n${c.enlace}\n\n${firma}`;
     case "s4":
       if (c.nuevaFecha) {
-        return `Hola ${c.nombre}, le cuento que su cotización vence el ${c.vence}. Sabemos que una decisión así necesita su tiempo, así que la dejamos vigente hasta el ${c.nuevaFecha} con el mismo valor, sin ningún cambio de precio, para que pueda revisarla con tranquilidad.\n${c.enlace}\n\nCualquier inquietud, aquí estamos para ayudarle.\n\n${firma}`;
+        return `Hola ${c.nombre}, le cuento que su cotización vence el ${c.vence}. Sabemos que una decisión así necesita su tiempo, así que la dejamos vigente hasta el ${c.nuevaFecha} con el mismo valor, sin ningún cambio de precio, para que pueda revisarla con tranquilidad.\n${c.enlace}\n\nSi desea ajustar algo (módulos, colores, mesón o medidas) o tiene alguna duda, con gusto lo hacemos.\n\n${firma}`;
       }
-      return `Hola ${c.nombre}, le cuento con tiempo que su cotización vence el ${c.vence}. Como cada año, a partir de enero actualizamos nuestros precios, por eso se lo avisamos con anticipación. Si quiere resolver alguna duda antes, con gusto lo hacemos.\n${c.enlace}\n\n${firma}`;
+      return `Hola ${c.nombre}, le cuento con tiempo que su cotización vence el ${c.vence}. Como cada año, a partir de enero actualizamos nuestros precios, por eso se lo avisamos con anticipación. Si tiene alguna duda o desea ajustar algo (módulos, colores, mesón o medidas), con gusto lo hacemos.\n${c.enlace}\n\n${firma}`;
     case "s5":
-      return `Hola ${c.nombre}, le escribo una última vez para no ser reiterativos: su cotización sigue vigente hasta el ${c.vence}.\n\nSi por ahora no es el momento o decidió otra opción, nos ayudaría mucho saber el motivo, porque así podemos mejorar. Y si más adelante quiere retomarlo, con mucho gusto lo atenderemos. Gracias por habernos tenido en cuenta 🙏\n\n${c.vendedor} · Innovar Cocinas de Diseño`;
+      return `Hola ${c.nombre}, le escribo una última vez para no ser reiterativos: su cotización venció el ${c.vence}.\n\nSi por ahora no es el momento o decidió otra opción, nos ayudaría mucho saber el motivo, porque así podemos mejorar. Y si más adelante quiere retomarlo, con mucho gusto la actualizamos y lo atendemos. Gracias por habernos tenido en cuenta 🙏\n\n${c.vendedor} · Innovar Cocinas de Diseño`;
     case "a1":
       return `Hola ${c.nombre}, ¡qué alegría que haya aprobado la cotización de su ${c.tipo}! 🎉 Gracias por confiar en Innovar.\n\nPara dar inicio al proyecto, el siguiente paso es el anticipo del 60 %${c.anticipo ? ` (${c.anticipo})` : ""}. ¿Le comparto los datos para el pago? Apenas lo verifiquemos, programamos la medición final y el desarrollo de su diseño.\n\n${firma}`;
     case "a2":

@@ -124,9 +124,11 @@ export function siguientePaso(e: EntradaSeguimiento, hoy: Date = new Date()): Pa
   // Si las fechas ya pasaron, se salta a la última que corresponde: no se acumulan mensajes atrasados
   const vencidos = pend.filter(p => base[p].getTime() <= hoyIni.getTime());
   const elegido = vencidos.length ? vencidos[vencidos.length - 1] : pend[0];
-  let due = max(base[elegido], despuesDe(ultimo, DIAS_MINIMOS_ENTRE_MENSAJES));
+  // Siempre hay 2 días hábiles de calma desde el último contacto; si aún no se ha escrito nada, cuenta el envío de la cotización
+  // (así una cotización recién enviada o rescatada no recibe de inmediato el «aviso de vencimiento»).
+  let due = max(base[elegido], despuesDe(ultimo ?? S, DIAS_MINIMOS_ENTRE_MENSAJES));
   // Nunca después del vencimiento: como mucho, el último día hábil de validez
-  if (due.getTime() > finDia(V).getTime()) due = max(inicioDia(V), despuesDe(ultimo, 1));
+  if (due.getTime() > finDia(V).getTime()) due = max(inicioDia(V), despuesDe(ultimo ?? S, 1));
   const extension = elegido === "s4" ? proponerExtension(V, yaAmpliada) : null;
   return { tipo: "seguimiento", step: elegido, due, porEnviar: due.getTime() <= hoyIni.getTime(), extension };
 }

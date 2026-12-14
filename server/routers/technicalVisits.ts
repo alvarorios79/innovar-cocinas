@@ -742,7 +742,10 @@ export const technicalVisitsRouter = router({
       // Comprimir con ghostscript — fallback al original si falla
       let compressedBuffer: Buffer = originalBuffer;
       let savedPercent = 0;
+      // El PDF de la pizarra ya viene dimensionado por la propia pizarra (es una imagen de la hoja):
+      // recomprimirlo con Ghostscript le quita nitidez a las medidas, así que se guarda tal cual.
       try {
+        if (input.reemplazarPizarra) throw new Error("pizarra: sin recompresión");
         const result = await compressPdfBuffer(originalBuffer);
         compressedBuffer = result.buffer as Buffer;
         savedPercent = result.savedPercent;

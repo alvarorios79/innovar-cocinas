@@ -1123,11 +1123,17 @@ export const quotationsRouter = router({
           // ── PASO 1: Guardar token PRIMERO — el link siempre funciona aunque PDF falle
           const { randomUUID } = await import("crypto");
           const publicToken = input.publicToken || quotation.publicToken || randomUUID().replace(/-/g, '');
+          // RESCATE: si la cotización estaba en «Sin respuesta» (archivada o con la validez vencida) y se vuelve a enviar,
+          // vuelve a «Pendientes»: se desarchiva, la validez se renueva desde hoy y el seguimiento empieza de nuevo.
+          const vencida = !!quotation.validUntil && new Date(quotation.validUntil).getTime() < Date.now();
+          const rescatada = (quotation as any).isArchived === 1 || vencida;
           await db.updateQuotation(input.id, {
             status: "sent",
             publicToken,
             // La fecha de envío manda el calendario del seguimiento: se guarda la PRIMERA vez que se envía
-            ...(quotation.sentAt ? {} : { sentAt: new Date().toISOString() }),
+            // (o de nuevo, si la cotización se rescata de «Sin respuesta»)
+            ...(quotation.sentAt && !rescatada ? {} : { sentAt: new Date().toISOString() }),
+            ...(rescatada ? { isArchived: 0, validUntil: fechaValidezCotizacion(new Date()).toISOString() as any } : {}),
           });
 
           // ── PASO 2: Generar PDF y subir a S3 (independiente del token)

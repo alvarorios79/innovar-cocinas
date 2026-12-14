@@ -48,7 +48,14 @@ function canAddComplement(role: string, userId: number, visit: { createdBy: numb
   return MANAGER_ROLES.includes(role) || (role === "medidor" && visit.createdBy === userId);
 }
 // Roles que pueden ver levantamientos vinculados a proyectos (diseñador)
-const PROJECT_ROLES = [...MANAGER_ROLES, "disenador"];
+const PROJECT_ROLES = [...MANAGER_ROLES, "disenador", "jefe_taller"];
+
+// El jefe de taller ve el levantamiento (medidas, checklist, fotos, planos, observaciones) para guiar la fabricación
+// y las adecuaciones, pero SOLO LECTURA y sin datos de contacto ni firma del cliente.
+function paraTaller<T extends Record<string, any>>(role: string, v: T): T {
+  if (role !== "jefe_taller") return v;
+  return { ...v, clientPhone: null, clientEmail: null, clientIdentificationNumber: null, clientSignature: null, clientSignedAt: null };
+}
 
 function requireRole(role: string, allowed: string[]) {
   if (!allowed.includes(role)) {
@@ -118,8 +125,8 @@ export const technicalVisitsRouter = router({
             isNull(technicalVisits.deletedAt)
           ))
           .orderBy(desc(technicalVisits.createdAt));
-      } else if (role === "disenador") {
-        // Diseñador ve levantamientos con proyecto creado (adelanto pagado)
+      } else if (role === "disenador" || role === "jefe_taller") {
+        // Diseñador (y jefe de taller, solo lectura) ven levantamientos con proyecto creado (adelanto pagado)
         // Dos condiciones OR para cubrir datos históricos sin projectId seteado:
         // 1. projectId IS NOT NULL (futuro — autolinkeado al crear proyecto)
         // 2. quotationId IN (quotationIds de proyectos existentes) — retrocompatibilidad
@@ -148,7 +155,7 @@ export const technicalVisitsRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "Sin acceso a levantamientos" });
       }
 
-      return rows.map(r => ({
+      return rows.map(r => paraTaller(role, {
         ...r,
         id: String(r.id),
       }));
@@ -178,7 +185,7 @@ export const technicalVisitsRouter = router({
       if (role === "medidor" && visit.createdBy !== userId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Sin acceso a este levantamiento" });
       }
-      if (role === "disenador" && !visit.projectId && !visit.quotationId) {
+      if ((role === "disenador" || role === "jefe_taller") && !visit.projectId && !visit.quotationId) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Sin acceso: levantamiento no vinculado a proyecto" });
       }
       if (!PROJECT_ROLES.includes(role) && role !== "medidor") {
@@ -217,7 +224,7 @@ export const technicalVisitsRouter = router({
         longitude: parseFloat(String(visit.longitude)),
         timestamp: visit.createdAt,
       } : undefined;
-      return {
+      return paraTaller(role, {
         ...visit,
         id: String(visit.id),
         clientIdentificationNumber,
@@ -227,7 +234,7 @@ export const technicalVisitsRouter = router({
         geoLng: visit.longitude ? parseFloat(String(visit.longitude)) : null,
         photos: photos.map(p => ({ ...p, id: String(p.id) })),
         pdfs: pdfs.map(p => ({ ...p, id: String(p.id), fileName: p.originalFileName })),
-      };
+      });
     }),
 
   // ── Ubicación del trabajo (heredada del levantamiento) — solo dirección y GPS, sin medidas ni contacto ─────
@@ -277,7 +284,7 @@ export const technicalVisitsRouter = router({
         .where(eq(technicalVisitPdfs.visitId, visit.id))
         .orderBy(technicalVisitPdfs.createdAt);
 
-      return {
+      return paraTaller(role, {
         ...visit,
         id: String(visit.id),
         geoLocation: (visit.latitude && visit.longitude) ? {
@@ -287,7 +294,7 @@ export const technicalVisitsRouter = router({
         } : undefined,
         photos: photos.map(p => ({ ...p, id: String(p.id) })),
         pdfs: pdfs.map(p => ({ ...p, id: String(p.id), fileName: p.originalFileName })),
-      };
+      });
     }),
 
   // ── Buscar clientes existentes (autocompletar en "Nueva visita") ───────────

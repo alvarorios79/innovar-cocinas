@@ -177,11 +177,11 @@ export default function ProjectDetail() {
     }
   );
 
-  // Levantamiento técnico vinculado al proyecto (para diseñador y admins; el taller no tiene acceso)
+  // Levantamiento técnico vinculado al proyecto (diseñador, admins y jefe de taller en solo lectura; el operario no)
   const isWorkshop = user?.role === "jefe_taller" || user?.role === "operario";
   const { data: technicalVisit, isLoading: loadingVisit } = trpc.technicalVisits.getByProjectId.useQuery(
     { projectId },
-    { enabled: !!projectId && !isWorkshop, staleTime: 30000 }
+    { enabled: !!projectId && user?.role !== "operario", staleTime: 30000 }
   );
   // Ubicación del trabajo (solo dirección y GPS del levantamiento): para TODOS, incluido el taller,
   // que la necesita para llegar a la instalación
@@ -1583,7 +1583,7 @@ Por favor envie la notificacion al cliente desde el numero oficial de Innovar.${
                             </div>
                           </div>
                         )}
-                        {["disenador", "admin", "super_admin", "comercial"].includes(user?.role || "") && (
+                        {["disenador", "jefe_taller", "admin", "super_admin", "comercial"].includes(user?.role || "") && (
                           <div className="pt-2">
                             <button
                               onClick={() => navigate(`/levantamientos?visitId=${technicalVisit.id}&from=${encodeURIComponent(`/projects/${projectId}`)}`)}

@@ -608,7 +608,7 @@ export default function VisitasTecnicas() {
           </div>
 
           {/* Filtros — diseñador solo ve "Todas" (sus levantamientos ya tienen proyecto) */}
-          {user?.role !== "disenador" && (
+          {user?.role !== "disenador" && user?.role !== "jefe_taller" && (
             <div className="flex gap-2 mt-4 flex-wrap">
               {(["todas", "enviada", "cot_hecha", "cot_enviada"] as const).map((s) => (
                 <button
@@ -653,7 +653,7 @@ export default function VisitasTecnicas() {
               <button
                 key={visit.id}
                 onClick={() => {
-                  if (!isManager) {
+                  if (!isManager && user?.role !== "jefe_taller") {
                     navigate(`/medidor?visitId=${visit.id}`);
                   } else {
                     setSelectedVisitId(visit.id);

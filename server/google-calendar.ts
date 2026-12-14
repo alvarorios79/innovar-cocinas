@@ -125,7 +125,7 @@ export function armarEvento(d: DatosEvento) {
   ].filter(Boolean);
   return {
     id: idEventoDeCita(d.id),
-    summary: `📏 Medición — ${d.cliente}${tipos ? ` (${tipos})` : ""}`,
+    summary: `INNOVAR · Medición — ${d.cliente}${d.direccion ? ` — ${d.direccion}` : ""}${tipos ? ` (${tipos})` : ""}`,
     location: d.direccion || undefined,
     description: lineas.join("\n"),
     start: { dateTime: d.fecha.toISOString(), timeZone: ZONA },

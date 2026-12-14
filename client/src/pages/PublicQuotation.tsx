@@ -105,10 +105,10 @@ export default function PublicQuotation() {
       {/* Header */}
       <div className="bg-gradient-to-r from-primary to-[#148f84] px-4 py-6">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
-          <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center text-2xl font-bold">N</div>
-          <div>
-            <h1 className="text-white font-bold text-lg leading-tight">Innovar Cocinas de Diseño</h1>
-            <p className="text-white/80 text-sm">Fábrica directa · Pereira, Risaralda</p>
+          <img src="/logo-innovar-blanco.png" alt="Innovar Cocinas de Diseño" className="h-14 w-auto" width={159} height={56} />
+          <div className="border-l border-white/30 pl-3">
+            <p className="text-white/90 text-sm leading-tight">Fábrica directa</p>
+            <p className="text-white/80 text-sm leading-tight">Pereira, Risaralda</p>
           </div>
         </div>
       </div>

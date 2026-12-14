@@ -62,6 +62,10 @@ const WHITE  = "#FFFFFF";
 
 function findLogo(): string | null {
   const tries = [
+    path.join(__dirname, "assets", "logo-innovar-oscuro.png"),
+    path.join(__dirname, "server", "assets", "logo-innovar-oscuro.png"),
+    path.join(__dirname, "..", "server", "assets", "logo-innovar-oscuro.png"),
+    path.join(process.cwd(), "server", "assets", "logo-innovar-oscuro.png"),
     path.join(__dirname, "public", "logo-original.png"),
     path.join(__dirname, "public", "logo-dark.jpg"),
     path.join(__dirname, "..", "client", "public", "logo-original.png"),
@@ -99,23 +103,23 @@ async function renderQuotationPDF(data: QuotationData, outputPath: string, D = 0
       doc.rect(0, 0, PW, HDR).fill(DARK);
       doc.rect(0, HDR, PW, 2).fill(TEAL);
 
+      // Logo oficial (versión para fondo oscuro: N turquesa, laterales gris claro, texto blanco).
+      // Si el archivo no está, cae a los logos de client/public y, al final, al texto «INNOVAR».
       const logoPath = findLogo();
+      const LOGO_W = 132;   // ancho en puntos; el alto sale de la proporción (244 × 86)
+      let logoOk = false;
       if (logoPath) {
-        try { doc.image(logoPath, ML, 8, { height: 52, fit: [76, 52] }); }
+        try { doc.image(logoPath, ML, 8, { width: LOGO_W }); logoOk = true; }
         catch { /* sin logo */ }
       }
-
-      const LX = logoPath ? ML + 82 : ML;
-      if (!logoPath) {
-        doc.fontSize(16).fillColor(TEAL).font("Helvetica-Bold").text("INNOVAR", ML, 14);
-        doc.fontSize(7).fillColor(WHITE).font("Helvetica").text("COCINAS DE DISEÑO", ML, 33);
-      } else {
+      const LX = ML;
+      if (!logoOk) {
         doc.fontSize(16).fillColor(TEAL).font("Helvetica-Bold").text("INNOVAR", LX, 14);
         doc.fontSize(7).fillColor(WHITE).font("Helvetica").text("COCINAS DE DISEÑO", LX, 33);
       }
       doc.fontSize(6.5).fillColor("#78909C").font("Helvetica")
-         .text("Km 9 vía Cerritos · Pereira, Risaralda · NIT: 10021456-1", LX, 45, { width: 210 })
-         .text("313 680 2025 · cocinasintegralespereira.co", LX, 55, { width: 210 });
+         .text("Km 9 vía Cerritos · Pereira, Risaralda · NIT: 10021456-1", LX, logoOk ? 60 : 45, { width: 300, lineBreak: false })
+         .text("313 680 2025 · cocinasintegralespereira.co", LX, logoOk ? 70 : 55, { width: 300, lineBreak: false });
 
       // Bloque cotización — derecha del header
       const BW = 190, BX = PW - MR - BW;

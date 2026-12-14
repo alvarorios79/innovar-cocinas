@@ -11,7 +11,24 @@
 import type { Express, Request, Response } from "express";
 import { getAllPricingConfig } from "./db";
 import { APPOINTMENT_CONFIG, getAvailableTimeSlots } from "./availability";
+import express from "express";
+import { sql } from "drizzle-orm";
+import { getDb } from "./db";
+import { signatureOk } from "./web-intake-routes";
 import { temasActivosParaWeb } from "./routers/elena";
+
+/** Tope diario de llamadas de Elena al modelo de IA (variable de Render ELENA_TOPE_DIARIO; por defecto 600). */
+export const ELENA_TOPE_DIARIO = () => Math.max(1, Number(process.env.ELENA_TOPE_DIARIO) || 600);
+
+/** Cuenta una llamada de hoy (hora de Colombia) y dice si todavía está dentro del tope. */
+export async function contarUsoElena(ahora = new Date(), tope = ELENA_TOPE_DIARIO()): Promise<{ permitido: boolean; n: number; tope: number }> {
+  const d = await getDb();
+  if (!d) throw new Error("sin base");
+  const dia = new Date(ahora.getTime() - 5 * 3600_000).toISOString().slice(0, 10);
+  const r: any = await d.execute(sql`INSERT INTO "elenaUso" ("dia", "n") VALUES (${dia}::date, 1) ON CONFLICT ("dia") DO UPDATE SET "n" = "elenaUso"."n" + 1, "updatedAt" = now() RETURNING "n"`);
+  const n = Number((r.rows ?? r)[0]?.n);
+  return { permitido: n <= tope, n, tope };
+}
 
 /** Código del Motor → clave corta que lee la página. */
 export const PRECIOS_WEB: Record<string, string> = {
@@ -78,6 +95,29 @@ export function registerWebPricesRoutes(app: Express) {
       return res.json({ ok: true, temas: await temasActivosParaWeb() });
     } catch (err) {
       console.error("[Web] No se pudo leer el conocimiento de Elena:", err);
+      return res.status(500).json({ ok: false, codigo: "error" });
+    }
+  });
+
+  // Freno de gasto de Elena: la página avisa antes de cada llamada al modelo; el CRM cuenta y dice si sigue habiendo cupo hoy.
+  // Firmado con la misma clave de la página (WEB_INTAKE_SECRET) y con `recibidoEn` reciente; sin firma válida no cuenta nada.
+  app.post("/api/web/elena-uso", express.text({ type: "*/*", limit: "2kb" }), async (req: Request, res: Response) => {
+    const secret = process.env.WEB_INTAKE_SECRET?.trim();
+    if (!secret) return res.status(503).json({ ok: false, codigo: "sin_clave" });
+    const raw = typeof req.body === "string" ? req.body : "";
+    if (!signatureOk(raw, req.header("x-webhook-signature"), secret)) return res.status(401).json({ ok: false, codigo: "firma" });
+    try {
+      const sentAt = Date.parse(String(JSON.parse(raw)?.recibidoEn ?? ""));
+      if (!Number.isFinite(sentAt) || Math.abs(Date.now() - sentAt) > 5 * 60 * 1000) return res.status(400).json({ ok: false, codigo: "vencido" });
+    } catch {
+      return res.status(400).json({ ok: false, codigo: "cuerpo" });
+    }
+    try {
+      const u = await contarUsoElena();
+      if (!u.permitido && u.n === u.tope + 1) console.warn(`[Elena] Tope diario alcanzado (${u.tope} llamadas): hoy ya no responde con IA`);
+      return res.json({ ok: true, ...u });
+    } catch (err) {
+      console.error("[Elena] No se pudo contar el uso:", err);
       return res.status(500).json({ ok: false, codigo: "error" });
     }
   });

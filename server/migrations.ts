@@ -165,6 +165,11 @@ export async function runMigrations() {
       sql: `CREATE TABLE IF NOT EXISTS "elenaConocimiento" ("id" serial PRIMARY KEY, "titulo" varchar(200) NOT NULL, "categoria" varchar(40) NOT NULL DEFAULT 'info', "contenido" text NOT NULL, "activo" integer NOT NULL DEFAULT 1, "updatedBy" integer REFERENCES "users"("id"), "createdAt" timestamp NOT NULL DEFAULT now(), "updatedAt" timestamp NOT NULL DEFAULT now())`,
     },
     {
+      // Freno de gasto de Elena (14 dic 2026): cuántas veces al día se llamó al modelo de IA desde la página. Una fila por día.
+      name: "elena_uso_1",
+      sql: `CREATE TABLE IF NOT EXISTS "elenaUso" ("dia" date PRIMARY KEY, "n" integer NOT NULL DEFAULT 0, "updatedAt" timestamp NOT NULL DEFAULT now())`,
+    },
+    {
       // Mesones y barras (17 nov 2026). SOLO agrega precios que no existen y ajusta UNA vez el granito a $750.000 (decisión de Álvaro).
       // Nunca pisa un precio que Álvaro edite después: el cambio del granito queda marcado en appFlags.
       name: "meson_precios_17nov2026",

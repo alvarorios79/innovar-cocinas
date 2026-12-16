@@ -365,6 +365,7 @@ export default function VisitasTecnicas() {
                       const ancho = (measurements as any)._cocina_ancho;
                       const alto  = (measurements as any)._cocina_alto;
                       const prof  = (measurements as any)._cocina_profundo;
+                      const zoc   = (measurements as any)._cocina_zocalo;
                       return (
                         <div key={wt}>
                           <p className="text-xs font-bold text-primary mb-2">{wtLabel}</p>
@@ -376,6 +377,7 @@ export default function VisitasTecnicas() {
                             {!Array.isArray((measurements as any)._cocina_paredes) && ancho && <div className="flex justify-between"><span className="text-gray-400">Ancho</span><span className="text-white font-medium">{(Number(ancho) / 100).toFixed(2).replace(".", ",")} m</span></div>}
                             {!Array.isArray((measurements as any)._cocina_paredes) && alto  && <div className="flex justify-between"><span className="text-gray-400">Alto</span><span className="text-white font-medium">{(Number(alto) / 100).toFixed(2).replace(".", ",")} m</span></div>}
                             {!Array.isArray((measurements as any)._cocina_paredes) && prof  && <div className="flex justify-between"><span className="text-gray-400">Profundo</span><span className="text-white font-medium">{(Number(prof) / 100).toFixed(2).replace(".", ",")} m</span></div>}
+                            {zoc && <div className="flex justify-between"><span className="text-gray-400">Zócalo</span><span className="text-white font-medium">{(Number(zoc) / 100).toFixed(2).replace(".", ",")} m</span></div>}
                             {!forma && !ancho && !alto && !prof && <p className="text-gray-500 text-xs">Sin medidas</p>}
                           </div>
                         </div>

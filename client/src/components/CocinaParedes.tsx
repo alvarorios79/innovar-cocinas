@@ -23,6 +23,7 @@ interface Props {
   medidas?: Record<string, any>;
   altoCm?: number;
   profundoCm?: number;
+  zocaloCm?: number;
   separacionCm?: number;
   aberturas?: AberturaCocina[];
   /** Devuelve las medidas a guardar en el levantamiento (claves _cocina_*) */
@@ -96,7 +97,7 @@ function Seccion({ titulo, resumen, abierta, onToggle, children }: { titulo: str
   );
 }
 
-export function CocinaParedes({ forma, paredes, medidas, altoCm, profundoCm, separacionCm, aberturas, onChange, capturaRef }: Props) {
+export function CocinaParedes({ forma, paredes, medidas, altoCm, profundoCm, zocaloCm, separacionCm, aberturas, onChange, capturaRef }: Props) {
   const [activa, setActiva] = useState(0);
   const [sin3D, setSin3D] = useState(false); // si el equipo no puede dibujar 3D se muestra el dibujo plano de siempre
   const [pantallaCompleta, setPantallaCompleta] = useState(false);
@@ -324,6 +325,11 @@ export function CocinaParedes({ forma, paredes, medidas, altoCm, profundoCm, sep
             <div>
               <label className="block text-xs font-semibold text-primary mb-1">Alto general de la cocina — techo (m)</label>
               <InputM placeholder="2,40" valorCm={altoCm} onCm={(v) => onChange({ _cocina_alto: v })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-primary mb-1">Altura del zócalo (m)</label>
+              <InputM placeholder="0,10" valorCm={zocaloCm} onCm={(v) => onChange({ _cocina_zocalo: v })} className={inputCls} />
+              <p className="text-[11px] text-gray-400 mt-1">Del piso a la base del mueble inferior (patas o zócalo). Si lo dejas vacío se toma 0,10 m.</p>
             </div>
             {letras.map((letra, i) => (
               <div key={letra} className={`rounded-lg border p-3 ${activa === i ? "border-primary bg-primary/10" : "border-primary/20 bg-background/40"}`} onClick={() => setActiva(i)}>

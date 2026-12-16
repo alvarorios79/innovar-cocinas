@@ -64,6 +64,7 @@ export function ClosetLevantamientoForm({ unit, onPatch }: { unit: UnidadClosetR
         ))}
         <div className="grid grid-cols-2 gap-2">
           <div><label className="block text-[11px] text-white/60 mb-1">Fondo disponible (m)</label><InputM valorCm={unit.profundo} onCm={(c) => onPatch({ profundo: c })} placeholder="0,60" className={campo} /></div>
+          <div><label className="block text-[11px] text-white/60 mb-1">Altura del zócalo (m)</label><InputM valorCm={unit.zocalo} onCm={(c) => onPatch({ zocalo: c })} placeholder="0,10" className={campo} /></div>
           {forma === "Paralela" && (
             <div><label className="block text-[11px] text-white/60 mb-1">Separación entre las dos paredes (m)</label><InputM valorCm={unit.separacion} onCm={(c) => onPatch({ separacion: c })} className={campo} /></div>
           )}

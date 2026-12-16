@@ -371,7 +371,7 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
         // Muebles: cada uno se dibuja como es (estufa con hornillas, lavaplatos con poceta y llave, gavetas…). Origen del grupo = centro de la base.
         const girar = sgx < 0 ? Math.PI : 0;
         const poner = (key: string, row: "upper" | "lower" | "tall", s0: number, w: number, y0: number, h: number, dIni0: number, prof: number, data: any, selected: boolean, fantasma: boolean, etiqueta: string) => {
-          const mu = crearMueble3D(key, row, w, h, prof, { seleccionado: selected, fantasma, manijas: !!plan.conManijas, frente: materialColor(isBloque ? (plan.colorIsla || plan.colorInf || plan.colorExt) : row === "upper" ? (plan.colorSup || plan.colorExt) : row === "tall" ? (plan.colorAlt || plan.colorExt) : (plan.colorInf || plan.colorExt), () => api.current?.rebuild()), interior: materialColor(plan.colorInt, () => api.current?.rebuild()) , meson: mesonMat });
+          const mu = crearMueble3D(key, row, w, h, prof, { zocalo: (Number(config?.fromLevantamiento?.medidas?._cocina_zocalo) / 100) || undefined, seleccionado: selected, fantasma, manijas: !!plan.conManijas, frente: materialColor(isBloque ? (plan.colorIsla || plan.colorInf || plan.colorExt) : row === "upper" ? (plan.colorSup || plan.colorExt) : row === "tall" ? (plan.colorAlt || plan.colorExt) : (plan.colorInf || plan.colorExt), () => api.current?.rebuild()), interior: materialColor(plan.colorInt, () => api.current?.rebuild()) , meson: mesonMat });
           mu.grupo.position.set(s0 + w / 2, y0, sgx * (dIni0 + prof / 2));
           mu.grupo.rotation.y = girar;
           mu.cuerpo.userData = data;
@@ -388,7 +388,7 @@ const PlanoModulos3D = forwardRef<PlanoModulos3DRef, Props>(function PlanoModulo
           // El esquinero es UN solo mueble en «L» (una carcasa continua): se dibuja una vez, en la pared que lo lleva; el brazo en la pared vecina es parte del mismo mueble
           if (cat.corner && !isBloque) {
             if (it.fromPrev) return;
-            const ec = crearEsquinero3D("lower", it.width, hInf, profInf, sg, it.start + it.width, GROSOR / 2, { seleccionado: selected, manijas: !!plan.conManijas, frente: materialColor(plan.colorInf || plan.colorExt, () => api.current?.rebuild()), interior: materialColor(plan.colorInt, () => api.current?.rebuild()) , meson: mesonMat });
+            const ec = crearEsquinero3D("lower", it.width, hInf, profInf, sg, it.start + it.width, GROSOR / 2, { zocalo: (Number(config?.fromLevantamiento?.medidas?._cocina_zocalo) / 100) || undefined, seleccionado: selected, manijas: !!plan.conManijas, frente: materialColor(plan.colorInf || plan.colorExt, () => api.current?.rebuild()), interior: materialColor(plan.colorInt, () => api.current?.rebuild()) , meson: mesonMat });
             ec.cuerpo.userData = { pick: true, kind: "mod", t, row: "lower", id: it.mod!.id, start: it.start, w: it.width, corner: true, painted: isPainted(plan, it.mod!, "lower") };
             pickables.push(ec.cuerpo); grp.add(ec.grupo);
             if (cotasRef.current) { const l = texto(`${cat.short} ${fm(it.width)}`, "#ffffff", 0.115); l.position.set(it.start + it.width - 0.3, hInf + 0.1, sg * (GROSOR / 2 + 0.3)); grp.add(l); }

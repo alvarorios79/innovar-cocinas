@@ -1028,7 +1028,7 @@ export default function Medidor() {
   // Cada vez que cambian las medidas de la cocina, la hoja del levantamiento (foto 3D + medidas) se pone sola y BLOQUEADA en la pizarra
   const claveCocina = JSON.stringify([
     (localMeasurements as any)._tipo_cocina, (localMeasurements as any)._cocina_forma, (localMeasurements as any)._cocina_paredes,
-    (localMeasurements as any)._cocina_aberturas, (localMeasurements as any)._cocina_alto, (localMeasurements as any)._cocina_profundo,
+    (localMeasurements as any)._cocina_aberturas, (localMeasurements as any)._cocina_alto, (localMeasurements as any)._cocina_profundo, (localMeasurements as any)._cocina_zocalo,
     (localMeasurements as any)._cocina_separacion, (localMeasurements as any)._cocina_isla, (localMeasurements as any)._cocina_isla_profundo,
     (localMeasurements as any)._cocina_isla_alto, (localMeasurements as any)._cocina_barra, (localMeasurements as any)._cocina_barra_profundo,
     (localMeasurements as any)._cocina_barra_alto, (localMeasurements as any)._cocina_camara,
@@ -1745,6 +1745,7 @@ export default function Medidor() {
                             aberturas={(localMeasurements as any)._cocina_aberturas}
                             altoCm={(localMeasurements as any)._cocina_alto}
                             profundoCm={(localMeasurements as any)._cocina_profundo}
+                            zocaloCm={(localMeasurements as any)._cocina_zocalo}
                             onChange={(cambios) => setLocalMeasurements((prev: any) => ({ ...prev, ...cambios }))}
                           />
                         ) : (

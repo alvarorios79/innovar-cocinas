@@ -29,7 +29,7 @@ export const ACCESORIOS_LEVANTAMIENTO: Array<{ key: string; label: string; herra
 ];
 
 export interface UnidadClosetRaw {
-  ancho?: number; alto?: number; profundo?: number;                       // formato anterior (cm)
+  ancho?: number; alto?: number; profundo?: number; zocalo?: number;                       // formato anterior (cm)
   forma?: string; paredes?: Array<{ largo?: number; alto?: number }>;     // cm
   separacion?: number; esquinas?: string[]; frente?: string; aberturas?: AberturaCloset[]; guardara?: GuardaraCloset;
   accesorios?: Record<string, boolean>; ledMl?: number; nota?: string; descripcion?: string;
@@ -39,6 +39,8 @@ export interface ClosetLevantamiento {
   forma: FormaCloset;
   paredes: Array<{ nombre: string; largoM: number; altoM: number }>;
   altoM: number; fondoM: number; anchoTotalM: number;
+  /** altura del zócalo en metros (0,10 si el medidor no la anotó) */
+  zocaloM: number;
   frente: FrenteCloset;
   esquinas: ResolucionEsquina[];
   aberturas: Array<AberturaCloset & { paredNombre: string }>;
@@ -70,7 +72,7 @@ export function closetDeUnidad(u: UnidadClosetRaw | null | undefined): ClosetLev
   const esq = esquinasDeForma(forma).map((_, k) => (u.esquinas?.[k] === "cruza_a" || u.esquinas?.[k] === "cruza_b" ? u.esquinas[k] : "esquinero") as ResolucionEsquina);
   const frente = (["corredizas", "batientes", "abierto", "espejo"].includes(String(u.frente)) ? u.frente : "corredizas") as FrenteCloset;
   return {
-    forma, paredes: paredes.map((p) => ({ ...p, altoM: p.altoM || altoM })), altoM, fondoM: m(u.profundo) || 0.6, anchoTotalM, frente, esquinas: esq,
+    forma, paredes: paredes.map((p) => ({ ...p, altoM: p.altoM || altoM })), altoM, fondoM: m(u.profundo) || 0.6, zocaloM: m(u.zocalo) || 0.1, anchoTotalM, frente, esquinas: esq,
     aberturas: (u.aberturas || []).filter((a) => a && a.tipo).map((a) => ({ ...a, paredNombre: `Pared ${nombres[Math.min(Math.max(0, a.pared || 0), nombres.length - 1)] || "A"}` })),
     guardara: u.guardara || {},
     accesorios: Object.entries(u.accesorios || {}).filter(([, v]) => v).map(([k]) => k),

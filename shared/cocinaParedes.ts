@@ -236,6 +236,7 @@ export interface CocinaDeLevantamiento {
   islaM: number;           // m de isla (0 si no hay)
   altoCm?: number;
   profundoCm?: number;
+  zocaloCm?: number;       // altura del zócalo o de las patas (cm); vacío = 10
   separacionCm?: number;   // solo cocina paralela: distancia entre las dos paredes
   isla: PiezaSuelta | null; // isla: ancho (largo), profundo y alto
   barra: PiezaSuelta | null; // barra: ancho (largo), profundo y alto
@@ -270,7 +271,7 @@ export function cocinaDeLevantamiento(m: Record<string, any> | null | undefined)
       descMesonM: r2(descuentoMesonCm(forma, paredes, n(m._cocina_profundo) || FONDO_INFERIOR_CM, Array.isArray(m._cocina_esquinas) ? m._cocina_esquinas : undefined).totalCm / 100),
       ventanasSupM: ventanasSup,
       lowerMeters: t.infM, upperMeters: r2(supNeto.reduce((a, x) => a + x, 0) / 100), islaM: r2(isla),
-      altoCm: n(m._cocina_alto) || undefined, profundoCm: n(m._cocina_profundo) || undefined,
+      altoCm: n(m._cocina_alto) || undefined, profundoCm: n(m._cocina_profundo) || undefined, zocaloCm: n(m._cocina_zocalo) || undefined,
       separacionCm: n(m._cocina_separacion) || undefined, isla: piezaDeLevantamiento(m, "_cocina_isla"), barra: piezaDeLevantamiento(m, "_cocina_barra"), aberturas: Array.isArray(m._cocina_aberturas) ? m._cocina_aberturas : [], aproximado: false,
     };
   }
@@ -279,7 +280,7 @@ export function cocinaDeLevantamiento(m: Record<string, any> | null | undefined)
     return {
       layout: layoutDeForma(forma), paredesM: [{ nombre: "A", inf: r2(ancho), sup: r2(ancho), ancho: r2(ancho) }],
       descMesonM: 0, ventanasSupM: 0, lowerMeters: r2(ancho), upperMeters: r2(ancho), islaM: r2(isla),
-      altoCm: n(m._cocina_alto) || undefined, profundoCm: n(m._cocina_profundo) || undefined, isla: piezaDeLevantamiento(m, "_cocina_isla"), barra: piezaDeLevantamiento(m, "_cocina_barra"), aberturas: [], aproximado: true,
+      altoCm: n(m._cocina_alto) || undefined, profundoCm: n(m._cocina_profundo) || undefined, zocaloCm: n(m._cocina_zocalo) || undefined, isla: piezaDeLevantamiento(m, "_cocina_isla"), barra: piezaDeLevantamiento(m, "_cocina_barra"), aberturas: [], aproximado: true,
     };
   }
   return null;

@@ -5,7 +5,9 @@ import * as THREE from "three";
 // Son figuras simples (cajas y cilindros) para que no pese en la tablet. El «frente» del mueble mira hacia +z.
 // Origen: centro de la base del mueble. Ancho en x, alto en y, fondo en z.
 
-export interface OpcionesMueble { seleccionado?: boolean; fantasma?: boolean; claro?: boolean; manijas?: boolean; frente?: THREE.Material | null; interior?: THREE.Material | null; meson?: THREE.Material | null }
+export interface OpcionesMueble {
+  zocalo?: number;   // altura del zócalo en metros (levantamiento); por defecto 0,10
+  seleccionado?: boolean; fantasma?: boolean; claro?: boolean; manijas?: boolean; frente?: THREE.Material | null; interior?: THREE.Material | null; meson?: THREE.Material | null }
 export interface MuebleConstruido { grupo: THREE.Group; cuerpo: THREE.Mesh }
 
 const MAT: Record<string, THREE.MeshLambertMaterial> = {};
@@ -98,7 +100,7 @@ export function crearMueble3D(key: string, row: "upper" | "lower" | "tall", w: n
   const sup = row === "upper";
   const color = op.seleccionado ? 0xbdeff5 : sup ? C.maderaSup : C.madera;
   // Inferior terminado = 0,90 m desde el piso: zócalo de 10 cm + carcasa + losa de 4 cm. Los superiores y los altos no llevan zócalo ni losa.
-  const ZOC = row === "lower" ? 0.10 : 0;
+  const ZOC = row === "lower" ? (op.zocalo && op.zocalo > 0.02 && op.zocalo < 0.4 ? op.zocalo : 0.10) : 0;
   const cuerpoAlto = row === "lower" ? h - 0.04 - ZOC : h;
   // La carcasa se ve por los costados y por arriba: lleva el color EXTERIOR elegido (el interior solo se vería con las puertas abiertas)
   const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(w, cuerpoAlto, d), FRENTE && !op.seleccionado ? FRENTE : mat(color, 1));
@@ -243,7 +245,7 @@ export function crearEsquinero3D(row: "lower" | "upper", ancho: number, alto: nu
   };
   const L = (arm: number, th: number, extra = 0): Array<[number, number]> => [[X0, z0], [xE, z0], [xE, z0 + arm + extra], [xE - th - extra, z0 + arm + extra], [xE - th - extra, z0 + th + extra], [X0, z0 + th + extra]];
   const color = op.seleccionado ? 0xbdeff5 : lower ? C.madera : C.maderaSup;
-  const zocalo = lower ? 0.10 : 0;
+  const zocalo = lower ? (op.zocalo && op.zocalo > 0.02 && op.zocalo < 0.4 ? op.zocalo : 0.10) : 0;
   if (lower) extruir(L(ancho - 0.04, fondo - 0.04), 0, zocalo, 0x2b2b2b);                        // zócalo de 10 cm, un poco metido
   const cuerpo = extruir(L(ancho, fondo), zocalo, hCuerpo - zocalo, color);                        // carcasa en L (una sola pieza)
   if (lower) extruir(L(ancho, fondo, 0.015), alto - 0.04, 0.04, C.losa);                           // losa continua encima

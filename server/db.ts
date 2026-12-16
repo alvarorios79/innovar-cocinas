@@ -173,8 +173,18 @@ export async function getClientByWhatsApp(whatsappPhone: string) {
   const db = await getDb();
   if (!db) return undefined;
 
-  const result = await db.select().from(clients).where(eq(clients.whatsappPhone, whatsappPhone)).limit(1);
-  return result.length > 0 ? result[0] : undefined;
+  const exacto = await db.select().from(clients).where(eq(clients.whatsappPhone, whatsappPhone)).limit(1);
+  if (exacto.length > 0) return exacto[0];
+
+  // Mismo número escrito distinto (espacios, guiones, +57 o 57 delante): se compara por los últimos 10 dígitos para no duplicar clientes
+  const digitos = String(whatsappPhone || "").replace(/\D/g, "");
+  if (digitos.length < 10) return undefined;
+  const ultimos10 = digitos.slice(-10);
+  const parecido = await db.select().from(clients)
+    .where(sql`right(regexp_replace(${clients.whatsappPhone}, '\D', '', 'g'), 10) = ${ultimos10}`)
+    .orderBy(clients.id)
+    .limit(1);
+  return parecido.length > 0 ? parecido[0] : undefined;
 }
 
 export async function getAllClients() {

@@ -17,7 +17,7 @@ import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLo
 import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
 import { mesonMetrosPorPared } from "@shared/cocinaParedes";
-import { calcularPuerta, calcularCocina, mlSueltoDe, planPaintedQtys, syncPlanPaint, mesonMetrosPorParedDe } from "@shared/motorCotizacion";
+import { calcularCloset, calcularPuerta, calcularCocina, mlSueltoDe, planPaintedQtys, syncPlanPaint, mesonMetrosPorParedDe } from "@shared/motorCotizacion";
 import { FONDO_MUEBLE_CM, textoMesonPorPared } from "@shared/mesonPrecios";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
 import { LavaplatosSelector } from "@/components/LavaplatosSelector";
@@ -316,6 +316,8 @@ function montoTransporte(v: any): number {
   return Number.isFinite(n) ? n : 600000;
 }
 
+const BORRADOR_COTIZACION = "innovar_cotizacion_borrador";
+
 // Cotizaciones guardadas antes del 17 nov 2026 podían llevar el transporte DENTRO del closet o de la puerta (y el del closet se multiplicaba
 // por la cantidad). Ahora el transporte se marca una sola vez en la casilla del ítem: se pasa aquí el valor antiguo a esa casilla.
 function migrarTransporteAntiguo(items: any[]): any[] {
@@ -462,7 +464,7 @@ export default function Quotations() {
   );
   const levantamientoAplicado = useRef<number | null>(null);
 
-  const [items, setItems] = useState<QuotationItem[]>([
+  const [items, setItemsRaw] = useState<QuotationItem[]>([
     { 
       itemNumber: 1, 
       itemType: "", 
@@ -535,6 +537,19 @@ export default function Quotations() {
       }
     },
   ]);
+  // Los configuradores (cocina, closet, puertas…) avisan su precio todos a la vez al abrirse y cada uno copiaba la lista «vieja» de su pantalla:
+  // el último pisaba a los demás (un closet sin precio, una suma que no cuadraba). Aquí se aplican SOLO los renglones que ese cambio tocó sobre la lista más reciente.
+  const itemsRef = useRef<QuotationItem[]>(items);
+  const setItems = (v: QuotationItem[] | ((prev: QuotationItem[]) => QuotationItem[])) => {
+    let next: QuotationItem[];
+    if (typeof v === "function") next = v(itemsRef.current);
+    else {
+      const base = items, latest = itemsRef.current;
+      next = latest !== base && v.length === base.length && latest.length === base.length ? latest.map((l, i) => (v[i] !== base[i] ? v[i] : l)) : v;
+    }
+    itemsRef.current = next;
+    setItemsRaw(next);
+  };
 
   const { data: quotationsData, isLoading } = trpc.quotations.listPaginatedGrouped.useQuery({
     page: quotationPage,
@@ -659,6 +674,7 @@ export default function Quotations() {
       utils.quotations.list.invalidate();
       utils.quotations.listPaginatedGrouped.invalidate();
       toast.success("Cotización creada exitosamente");
+      try { localStorage.removeItem(BORRADOR_COTIZACION); } catch { /* nada */ }
       setShowCreateDialog(false);
       resetForm();
       setFromVisitId(null);
@@ -1338,6 +1354,51 @@ export default function Quotations() {
     toast.success(`${doors.length} puerta${doors.length > 1 ? "s" : ""} del levantamiento cargada${doors.length > 1 ? "s" : ""} (tipo batiente: revísalo)`);
   }, [fromVisitId, visitaLevantamiento, editingQuotation, isPricingLoading]);
 
+  // ── Borrador: lo que se va escribiendo en una cotización NUEVA se guarda solo en este navegador. Si algo falla (o se cierra la ventana)
+  // al volver a abrir el formulario se ofrece continuar donde se quedó. Se borra al crear la cotización o al descartarlo. ──
+  const [borradorPendiente, setBorradorPendiente] = useState<any | null>(null);
+  useEffect(() => {
+    if (!showCreateDialog || editingQuotation) return;
+    try {
+      const raw = localStorage.getItem(BORRADOR_COTIZACION);
+      const d = raw ? JSON.parse(raw) : null;
+      const mismaVisita = (d?.fromVisitId ?? null) === (fromVisitId ?? null);
+      setBorradorPendiente(d && Array.isArray(d.items) && d.items.some((it: any) => it?.itemType) && mismaVisita ? d : null);
+    } catch { setBorradorPendiente(null); }
+  }, [showCreateDialog]);
+  useEffect(() => {
+    if (!showCreateDialog || editingQuotation || borradorPendiente) return;
+    if (!items.some((it) => it.itemType)) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(BORRADOR_COTIZACION, JSON.stringify({ v: 1, guardado: Date.now(), fromVisitId, selectedClient, vendorName, workType, discountPercent, includeIva, generalNotes, paymentTerms, deliveryTime, items }));
+      } catch { /* sin espacio en el navegador: la cotización sigue funcionando sin borrador */ }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [showCreateDialog, editingQuotation, borradorPendiente, items, selectedClient, vendorName, workType, discountPercent, includeIva, generalNotes, paymentTerms, deliveryTime, fromVisitId]);
+  const continuarBorrador = () => {
+    const d = borradorPendiente;
+    if (!d) return;
+    setSelectedClient(d.selectedClient ?? null);
+    if (d.vendorName) setVendorName(d.vendorName);
+    setWorkType(d.workType || "");
+    setDiscountPercent(Number(d.discountPercent) || 0);
+    setIncludeIva(!!d.includeIva);
+    if (d.generalNotes !== undefined) setGeneralNotes(d.generalNotes);
+    if (d.paymentTerms) setPaymentTerms(d.paymentTerms);
+    if (d.deliveryTime) setDeliveryTime(d.deliveryTime);
+    itemsRef.current = d.items;
+    setItemsRaw(d.items);
+    // lo que venía del levantamiento ya está en el borrador: que no se vuelva a cargar encima
+    if (d.fromVisitId) { levantamientoAplicado.current = d.fromVisitId; closetLevantamientoAplicado.current = d.fromVisitId; puertasLevantamientoAplicado.current = d.fromVisitId; }
+    setBorradorPendiente(null);
+    toast.success("Cotización recuperada: sigue donde te quedaste");
+  };
+  const descartarBorrador = () => {
+    try { localStorage.removeItem(BORRADOR_COTIZACION); } catch { /* nada */ }
+    setBorradorPendiente(null);
+  };
+
   const addItem = () => {
     setItems([
       ...items,
@@ -1767,6 +1828,11 @@ export default function Quotations() {
         if (!item.closetConfig || !item.closetConfig.width || !item.closetConfig.height) {
           toast.error(`Item ${i + 1}: Configura las medidas del closet`);
           return;
+        }
+        if (!(Number(item.closetConfig.subtotal) > 0)) {   // se recalcula con sus medidas antes de rendirse
+          const c: any = item.closetConfig;
+          const calc = calcularCloset({ type: c.type || "estandar", width: Number(c.width) || 0, height: Number(c.height) || 0, doorType: c.doorType || "corredizas", includeDismantle: !!c.includeDismantle, incluyeLed: !!c.incluyeLed, ledMetros: Number(c.ledML) || 0, extrasCant: c.extrasCant }, getPrice);
+          if (calc.subtotal > 0) c.subtotal = calc.subtotal;
         }
         if (!(Number(item.closetConfig.subtotal) > 0)) {   // un closet que viene del levantamiento no trae subtotal hasta que se abre su configurador
           toast.error(`Item ${i + 1}: el closet aún no tiene precio. Abre el ítem del closet (se calcula al abrirlo) y revisa que el subtotal sea mayor a 0`);
@@ -2439,6 +2505,17 @@ export default function Quotations() {
           </div>
 
           <form onSubmit={handleSubmit} className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6">
+            {borradorPendiente && (
+              <div className="rounded-lg border border-amber-400/60 bg-amber-500/10 p-3 text-sm text-amber-100 flex flex-wrap items-center gap-3">
+                <span className="flex-1 min-w-[200px]">
+                  Tienes una cotización sin terminar ({(borradorPendiente.items || []).filter((it: any) => it?.itemType).length} ítem(s)
+                  {(() => { const c = (clients as any[]).find((x) => x.id === borradorPendiente.selectedClient); return c ? ` · ${c.name}` : ""; })()}
+                  , guardada {new Date(borradorPendiente.guardado || Date.now()).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}).
+                </span>
+                <Button type="button" size="sm" className="bg-amber-500 hover:bg-amber-600 text-black" onClick={continuarBorrador}>Continuar</Button>
+                <Button type="button" size="sm" variant="outline" onClick={descartarBorrador}>Descartar</Button>
+              </div>
+            )}
             {/* Sección: Información General */}
             <div className="bg-[rgba(106,207,199,0.05)] rounded-lg sm:rounded-xl p-3 sm:p-4 md:p-5 border border-[rgba(106,207,199,0.12)] shadow-sm">
               <h3 className="text-sm sm:text-base font-semibold text-white/85 flex items-center gap-2 mb-3 sm:mb-4">

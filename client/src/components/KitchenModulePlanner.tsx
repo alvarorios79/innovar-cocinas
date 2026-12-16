@@ -5,7 +5,7 @@ import {
   addModuleToPlan, removeModuleFromPlan, setTallLock, tallLock, setModuleWidth, moveModule, moveModuleToTramo, primerHueco, setDefaultWidth, esquinasDeLayout, girarEsquinero, espaciosLibres, ampliarMueble, pegarMueble, moveTall, dropModule, dropTall, moverValidando, tidyPlan, packRow, setModuleLock, setTypeWidth, alignEnd, rebuildAutoUpper,
   round2,
   specialWidth,
-  type ModulePlan, type PlanModule, type PlanRow,
+  type ModulePlan, type PlanModule, type PlanRow, medidaFija, setMedidaLibre,
 } from "@shared/kitchenModulePlan";
 
 // Plano de módulos por tramos, visto de frente: superiores arriba, inferiores abajo,
@@ -252,7 +252,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
     const mod = arr[idx];
     if (!mod) return null;
     const cat = CATALOG_BY_KEY[mod.key];
-    const adjustable = !cat.locked;   // también los superiores «amarrados» a un inferior: al cambiarles la medida quedan con la suya
+    const fija = medidaFija(mod, cat), adjustable = !fija;   // también los superiores «amarrados» a un inferior: al cambiarles la medida quedan con la suya
     const esp = espaciosLibres(plan, sel.t, sel.row, mod.id, config);
     const painted = isPainted(plan, mod, sel.row);
     return (
@@ -268,7 +268,13 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
         {Math.abs(mod.width - cat.width) > 0.004 && mod.autoBase === undefined && (
           <span className="text-amber-300">{mod.width > cat.width ? "+" : ""}{m2(mod.width - cat.width)} vs normal</span>
         )}
-        {cat.locked && <span className="text-white/50">🔒 medida fija</span>}
+        {cat.locked && !cat.corner && (
+          <label className="flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" className="accent-blue-400" checked={fija} onChange={(e) => edit(p => setMedidaLibre(p, sel.t, sel.row, mod.id, !e.target.checked))} />
+            🔒 medida fija{fija ? " (desmarca para cambiarla)" : ""}
+          </label>
+        )}
+        {cat.locked && cat.corner && <span className="text-white/50">🔒 medida fija</span>}
         {(mod.autoBase !== undefined || mod.autoOf) && (mod.anchoManual
           ? <span className="flex items-center gap-2 text-amber-200">Medida propia
               <button type="button" className="h-8 px-2 rounded bg-white/10 hover:bg-white/25 text-[11px]" onClick={() => edit(p => { const m0 = p.tramos[sel.t][sel.row].find(x => x.id === mod.id); if (m0) { delete m0.anchoManual; } rebuildAutoUpper(p, sel.t); })}>↺ Volver a automático</button></span>
@@ -329,7 +335,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
           <button type="button" className="h-9 px-2 rounded bg-red-900/40 hover:bg-red-900/70"
           onClick={() => { edit(p => removeModuleFromPlan(p, sel.t, sel.row, mod.id)); setSel(null); }}>✕ Quitar</button>
         {/* Espacio libre a cada lado (hasta la ventana, el vecino o la pared) y botones para ampliar el mueble hasta allí */}
-        {esp && !cat.locked && (
+        {esp && !fija && (
           <div className="w-full grid grid-cols-2 gap-2 pt-1">
             {([["izq", "◀ A la izquierda", esp.izq], ["der", "A la derecha ▶", esp.der]] as const).map(([lado, titulo, e]) => (
               <div key={lado} className="rounded-lg bg-black/25 border border-white/15 p-2 space-y-1.5">
@@ -430,7 +436,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
             <ModuleIcon k={o.key} size={34} className="shrink-0 text-white/85" />
             <span className="text-sm font-semibold text-white leading-snug break-words">{o.label}</span>
           </div>
-          {o.locked
+          {o.locked && !(modSel && !medidaFija(modSel, CATALOG_BY_KEY[o.key]))
             ? <div className="text-xs text-white/70">🔒 Medida fija: <b className="text-white text-sm">{m2(o.width)} m</b></div>
             : <div className="space-y-1">
                 <span className={`text-xs ${modSel ? "text-cyan-200 font-semibold" : "text-white/70"}`}>{modSel ? "Medida del módulo seleccionado" : "Medida de los módulos nuevos"}</span>
@@ -489,7 +495,7 @@ export function KitchenModulePlanner({ config, onChange, onSpecialToggle, onPlan
     const candidatoAjuste = (t: number, row: PlanRow, delta: number): PlanModule | null => {
       const lista = plan.tramos[t][row].filter(m => {
         const c = CATALOG_BY_KEY[m.key];
-        if (!c || c.locked || c.corner || c.noPieces || m.alsoTramo !== undefined || m.lockAt !== undefined || (m.autoOf && !m.anchoManual)) return false;
+        if (!c || medidaFija(m, c) || c.corner || c.noPieces || m.alsoTramo !== undefined || m.lockAt !== undefined || (m.autoOf && !m.anchoManual)) return false;
         const w = round2(m.width + delta);
         return w >= (c.min ?? 0.1) - 1e-9 && (!c.max || w <= c.max + 1e-9);
       });

@@ -41,10 +41,15 @@ export function doorsForWidth(w: number): number {
 }
 
 // El orden de esta lista es el orden en que se muestran los módulos al armar la cocina.
+/** ¿La medida de este módulo está bloqueada? Viene bloqueada si el catálogo la marca como fija, salvo que el usuario la desbloquee (los esquineros no se desbloquean). */
+export function medidaFija(m: { medidaLibre?: boolean } | undefined, cat: { locked?: boolean; corner?: boolean } | undefined): boolean {
+  return !!cat?.locked && (!!cat.corner || !m?.medidaLibre);
+}
+
 export const CATALOG: CatalogEntry[] = [
   // ── Inferiores ──
-  { key: "moduloEstufaPuerta", label: "Estufa (puerta)", short: "Estufa", row: "lower", width: 0.70, locked: true, pieces: () => ({ lo: 2, go: 1 }) },
-  { key: "moduloEstufaHorno", label: "Estufa y horno", short: "Estufa+horno", row: "lower", width: 0.70, locked: true, pieces: () => ({ lo: 1 }) },
+  { key: "moduloEstufaPuerta", label: "Estufa (puerta)", short: "Estufa", row: "lower", width: 0.70, locked: true, min: 0.60, max: 0.90, pieces: () => ({ lo: 2, go: 1 }) },
+  { key: "moduloEstufaHorno", label: "Estufa y horno", short: "Estufa+horno", row: "lower", width: 0.70, locked: true, min: 0.60, max: 0.90, pieces: () => ({ lo: 1 }) },
   { key: "moduloLavaplatos", label: "Lavaplatos", short: "Lavaplatos", row: "lower", width: 0.70, min: 0.70, max: 1.50, pieces: () => ({ lo: 2, go: 1 }) },   // normal 0,70 m; se puede ampliar (siempre 2 puertas: ahí van las conexiones)
   { key: "moduloLavaplatosDoble", label: "Lavaplatos doble (0.85–0.95)", short: "Lavap. doble", row: "lower", width: 0.90, min: 0.85, max: 0.95, pieces: () => ({ lo: 2, go: 1 }) }, // siempre 2 puertas: ahí van las conexiones de plomería
   { key: "cajoneroTriple", label: "Cajonero triple", short: "Caj. triple", row: "lower", width: 0.70, pieces: () => ({ ca: 2, go: 3 }) },
@@ -97,6 +102,7 @@ export interface PlanModule {
   paint?: boolean;       // forzar pintado / sin pintar solo este módulo
   qty?: number;          // cantidad de piezas que indica el usuario (ej. repisas)
   autoClamp?: [number, number]; // el ancho automático se limita a este rango (platero 0.70–0.90)
+  medidaLibre?: boolean; // el usuario DESBLOQUEÓ la medida de un módulo que viene con medida fija
   anchoManual?: boolean; // el usuario le puso su propia medida a un superior automático: ya no sigue a los inferiores (hasta «volver a automático»)
   lockAt?: number;       // ubicación bloqueada (m desde el inicio de la pared), ej. una ventana
   manual?: boolean;      // el usuario lo colocó a mano: no se realinea solo con su inferior
@@ -308,7 +314,7 @@ function genAutoUppers(p: ModulePlan, t: number): PlanModule[] {
         add("moduloPlatero", Math.min(0.90, Math.max(0.70, m.width)), { autoBase: 0, autoClamp: [0.70, 0.90] });
         break;
       case "moduloEstufaPuerta":
-      case "moduloEstufaHorno": add("moduloExtractor", 0.70); break;
+      case "moduloEstufaHorno": add("moduloExtractor", Math.min(0.90, Math.max(0.60, m.width)), { autoBase: 0, autoClamp: [0.60, 0.90] }); break;   // el extractor toma la medida de la estufa
     }
   }
   flush();
@@ -543,7 +549,7 @@ export function ampliarMueble(p: ModulePlan, t: number, row: PlanRow, id: string
   const m = p.tramos[t]?.[row].find(x => x.id === id);
   const cat = m && CATALOG_BY_KEY[m.key];
   const esp = espaciosLibres(p, t, row, id, config);
-  if (!m || !cat || cat.locked || !esp) return false;
+  if (!m || !cat || medidaFija(m, cat) || !esp) return false;
   const libre = lado === "der" ? esp.der.libre : esp.izq.libre;
   if (libre < 0.01) return false;
   if (lado === "der") { setModuleWidth(p, t, row, id, m.width + libre, config); return true; }
@@ -1027,6 +1033,13 @@ export function setDefaultWidth(p: ModulePlan, key: string, w: number) {
   p.defaultWidth = { ...(p.defaultWidth || {}), [key]: round2(w) };
 }
 
+/** Bloquea o desbloquea la medida de UN módulo (los que vienen con medida fija: estufa, extractor, nichos…). */
+export function setMedidaLibre(p: ModulePlan, t: number, row: PlanRow, id: string, libre: boolean) {
+  const m = p.tramos[t]?.[row].find(x => x.id === id);
+  if (!m) return;
+  if (libre) m.medidaLibre = true; else delete m.medidaLibre;
+}
+
 /** Pone la MISMA medida a todos los módulos de un tipo en una fila de un tramo (acción explícita: «igualar»). */
 export function setTypeWidth(p: ModulePlan, t: number, row: PlanRow, key: string, w: number) {
   const cat = CATALOG_BY_KEY[key];
@@ -1040,7 +1053,7 @@ export function setTypeWidth(p: ModulePlan, t: number, row: PlanRow, key: string
 export function alignEnd(p: ModulePlan, t: number, row: PlanRow, id: string, config: any) {
   const m = p.tramos[t][row].find(x => x.id === id);
   const cat = m && CATALOG_BY_KEY[m.key];
-  if (!m || !cat || cat.locked || m.autoBase !== undefined) return;
+  if (!m || !cat || medidaFija(m, cat) || m.autoBase !== undefined) return;
   const mine = rowItems(p, t, row, config).find(i => i.mod?.id === id);
   if (!mine) return;
   const otherRow: PlanRow = row === "upper" ? "lower" : "upper";

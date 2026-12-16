@@ -152,11 +152,21 @@ function App() {
         }
       } catch { /* sin señal: se vuelve a intentar */ }
     };
-    const id = window.setInterval(revisar, 120000);
+    const id = window.setInterval(revisar, 60000);
     const alVolver = () => { if (document.visibilityState === "visible") void revisar(); };
+    // En el celular y la tablet la app «dormida» no siempre avisa con visibilitychange: también se revisa al enfocar, al restaurar la página y al volver la señal
     document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("focus", alVolver);
+    window.addEventListener("pageshow", alVolver);
+    window.addEventListener("online", alVolver);
     void revisar();
-    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", alVolver); };
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener("focus", alVolver);
+      window.removeEventListener("pageshow", alVolver);
+      window.removeEventListener("online", alVolver);
+    };
   }, []);
 
   React.useEffect(() => {

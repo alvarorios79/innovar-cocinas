@@ -261,8 +261,10 @@ export function precioPuerta(type: "batiente" | "corrediza", range: "50-85" | "8
   return getPrice(codeMap[type][range]);
 }
 /** Precio de una puerta (con su ancho, alto y cantidad): rango por ancho (cm) y recargo si pasa de 2,40 m. */
-export function calcularPuerta(d: { type: "batiente" | "corrediza"; width: number; height: number; quantity: number }, getPrice: GetPrice) {
+export function calcularPuerta(d: { type: "batiente" | "corrediza"; width: number; height: number; quantity: number; precioManual?: number }, getPrice: GetPrice) {
   const widthRange: "50-85" | "85-110" = d.width <= 85 ? "50-85" : "85-110";
+  // Precio acordado con el cliente (distinto al del Motor): reemplaza el precio de la puerta COMPLETA (ya con recargo por altura, si lo tenía)
+  if (Number(d.precioManual) > 0) return { widthRange, pricePerUnit: Number(d.precioManual), tallDoorSurcharge: 0, lineTotal: Number(d.precioManual) * d.quantity };
   const pricePerUnit = precioPuerta(d.type, widthRange, getPrice);
   const tallDoorSurcharge = d.height > 2.40 ? PUERTA_ALTA_RECARGO : 0;
   return { widthRange, pricePerUnit, tallDoorSurcharge, lineTotal: (pricePerUnit + tallDoorSurcharge) * d.quantity };

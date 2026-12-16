@@ -27,6 +27,7 @@ export interface DoorItem {
   hasLintel: boolean;
   location?: string;
   notes?: string;
+  precioManual?: number;   // precio por puerta acordado con el cliente (reemplaza al del Motor)
   pricePerUnit: number;
   tallDoorSurcharge: number;
   lineTotal: number;
@@ -252,6 +253,18 @@ export function DoorConfigurator({ config, onChange }: DoorConfiguratorProps) {
                   <div className="text-right">
                     <div className="text-sm text-orange-400">
                       ${door.pricePerUnit.toLocaleString()} × {door.quantity}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 mt-1 text-xs text-orange-300">
+                      <label htmlFor={`pm-${door.id}`}>Precio por puerta $</label>
+                      <Input id={`pm-${door.id}`} type="number" min={0} step={10000} className="h-8 w-32 bg-card text-right"
+                        value={door.pricePerUnit + (door.tallDoorSurcharge || 0)}
+                        onChange={(e) => { const v = parseFloat(e.target.value); updateDoor(door.id, { precioManual: v > 0 ? v : undefined }); }} />
+                      {door.precioManual ? (
+                        <button type="button" className="underline hover:text-white" title="Volver al precio del Motor de Cotización"
+                          onClick={() => updateDoor(door.id, { precioManual: undefined })}>
+                          Motor: ${(calcularPuerta({ ...door, precioManual: undefined }, getPrice).pricePerUnit + calcularPuerta({ ...door, precioManual: undefined }, getPrice).tallDoorSurcharge).toLocaleString()} · volver
+                        </button>
+                      ) : null}
                     </div>
                     <div className="text-xl font-bold text-orange-300">
                       ${door.lineTotal.toLocaleString()}

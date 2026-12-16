@@ -17,7 +17,7 @@ import { cargarMesonPrincipal, cargarIsla, cargarBarra } from "@shared/kitchenLo
 import { closetsDeLevantamiento, closetConfigDeLevantamiento } from "@shared/closetLevantamiento";
 import { TEXTO_VESTIER, TEXTO_CLOSET } from "@shared/closetTexto";
 import { mesonMetrosPorPared } from "@shared/cocinaParedes";
-import { calcularCocina, mlSueltoDe, planPaintedQtys, syncPlanPaint, mesonMetrosPorParedDe } from "@shared/motorCotizacion";
+import { calcularPuerta, calcularCocina, mlSueltoDe, planPaintedQtys, syncPlanPaint, mesonMetrosPorParedDe } from "@shared/motorCotizacion";
 import { FONDO_MUEBLE_CM, textoMesonPorPared } from "@shared/mesonPrecios";
 import { piedraMesonPrincipal, piedraIsla, piedraBarra, hierrosBarra, precioHerrajeBarra, textoLavaplatos, PIEDRA_NOMBRE, normalizarPiedra, cantLateralesIsla, precioPiedraML } from "@shared/mesonPrecios";
 import { LavaplatosSelector } from "@/components/LavaplatosSelector";
@@ -307,6 +307,13 @@ function buildBathroomDescription(config: BathroomConfig): string {
     desc += `Mesón en ${piedraNombre[config.mesonMaterial] || config.mesonMaterial} para lavamanos de sobreponer, con regrueso en los vistos, salpicadero de 10 cm y perforación para el lavamanos. Lavamanos y grifería no incluidos. `;
   }
   return desc.trim();
+}
+
+/** Transporte de un ítem: si el monto falta o no es un número (casilla vaciada) se usa el normal de $600.000; nunca NaN. */
+function montoTransporte(v: any): number {
+  if (v === undefined || v === null || v === "") return 600000;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 600000;
 }
 
 // Cotizaciones guardadas antes del 17 nov 2026 podían llevar el transporte DENTRO del closet o de la puerta (y el del closet se multiplicaba
@@ -1303,6 +1310,34 @@ export default function Quotations() {
     toast.success(`Closet${cls.length > 1 ? "s" : ""} del levantamiento cargado${cls.length > 1 ? "s" : ""}: ${cls.map((c) => `${c.anchoTotalM.toFixed(2)} m × ${c.altoM.toFixed(2)} m`).join(" y ")}`);
   }, [fromVisitId, visitaLevantamiento, editingQuotation]);
 
+  // Puertas del levantamiento del medidor: cada unidad (ancho en cm × alto) pasa como una puerta batiente; el medidor no marca el tipo, se corrige en la cotización
+  const puertasLevantamientoAplicado = useRef<number | null>(null);
+  useEffect(() => {
+    if (!fromVisitId || !visitaLevantamiento || isPricingLoading || puertasLevantamientoAplicado.current === fromVisitId || editingQuotation) return;
+    const unidades: any[] = (visitaLevantamiento as any).measurements?._puertas_unidades;
+    if (!Array.isArray(unidades)) return;
+    const doors = unidades
+      .map((u) => ({ ancho: Number(u?.ancho) || 0, alto: Number(u?.alto) || 0, nota: String(u?.descripcion || "").trim() }))
+      .filter((u) => u.ancho > 0 && u.alto > 0)
+      .map((u, i) => {
+        const base = { id: `lev${i}_${Math.random().toString(36).slice(2, 8)}`, type: "batiente" as const, width: Math.round(u.ancho), height: Math.round(u.alto) / 100, quantity: 1, hardwareColor: "negro" as const, hasLintel: false, location: u.nota || undefined };
+        return { ...base, ...calcularPuerta(base, getPrice) };
+      });
+    if (!doors.length) return;
+    puertasLevantamientoAplicado.current = fromVisitId;
+    const subtotal = doors.reduce((s, d) => s + d.lineTotal, 0);
+    const doorConfig = { doors, subtotal, includeTransport: false, transportCost: 0, notes: "" };
+    setItems((prev) => {
+      const out = [...prev];
+      const hayVacio = out.findIndex((it) => !it.itemType);
+      const nuevo: any = { ...(out[0] || {}), _id: `item_${Date.now()}_${Math.random()}`, itemNumber: out.length + 1, itemType: "puerta", description: "", quantity: String(doors.length), totalPrice: subtotal, doorConfig };
+      if (hayVacio >= 0) out[hayVacio] = { ...out[hayVacio], itemType: "puerta", quantity: String(doors.length), totalPrice: subtotal, doorConfig } as any;
+      else out.push(nuevo);
+      return out;
+    });
+    toast.success(`${doors.length} puerta${doors.length > 1 ? "s" : ""} del levantamiento cargada${doors.length > 1 ? "s" : ""} (tipo batiente: revísalo)`);
+  }, [fromVisitId, visitaLevantamiento, editingQuotation, isPricingLoading]);
+
   const addItem = () => {
     setItems([
       ...items,
@@ -1733,8 +1768,8 @@ export default function Quotations() {
           toast.error(`Item ${i + 1}: Configura las medidas del closet`);
           return;
         }
-        if (item.closetConfig.subtotal <= 0) {
-          toast.error(`Item ${i + 1}: El subtotal del closet debe ser mayor a 0`);
+        if (!(Number(item.closetConfig.subtotal) > 0)) {   // un closet que viene del levantamiento no trae subtotal hasta que se abre su configurador
+          toast.error(`Item ${i + 1}: el closet aún no tiene precio. Abre el ítem del closet (se calcula al abrirlo) y revisa que el subtotal sea mayor a 0`);
           return;
         }
       } else if (item.itemType === "puerta") {
@@ -1962,8 +1997,8 @@ export default function Quotations() {
       if (item.itemType === "closet" && item.closetConfig) {
         const desc = item.description?.trim() || buildClosetDescription(item.closetConfig);
         const qty = parseInt(item.quantity || "1") || 1;
-        const transport = item.includesFixedCosts ? (item.fixedCostsAmount ?? 600000) : 0;
-        const correctedTotal = item.closetConfig.subtotal * qty + transport;
+        const transport = item.includesFixedCosts ? montoTransporte(item.fixedCostsAmount) : 0;
+        const correctedTotal = (Number(item.closetConfig.subtotal) || 0) * qty + transport;
         return { ...item, description: desc, quantity: String(qty), totalPrice: correctedTotal };
       }
       if (item.itemType === "puerta" && item.doorConfig) {
@@ -1976,6 +2011,14 @@ export default function Quotations() {
       }
       return item;
     });
+
+    // Ningún ítem puede salir con un total que no sea un número (el servidor lo rechaza con un error ilegible)
+    for (let k = 0; k < itemsWithDescriptions.length; k++) {
+      if (!Number.isFinite(Number(itemsWithDescriptions[k].totalPrice))) {
+        toast.error(`Item ${k + 1} (${itemsWithDescriptions[k].itemType || "sin tipo"}): el total no se pudo calcular. Abre ese ítem, revisa sus medidas y precios, y vuelve a guardar`);
+        return;
+      }
+    }
 
     // Distribución de la cocina en 3D: fotos del plano para el PDF (última hoja) y para el diseñador. Si algo falla, la cotización se guarda igual.
     const hashPlano = (c: any) => { const t = JSON.stringify([c?.modulePlan?.tramos, c?.layout, c?.island?.meters, c?.bar?.meters, c?.modulePlan?.specialTramo, c?.specialModules, c?.espacioAltoM, c?.espacioSeparacionM]); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
@@ -4861,7 +4904,7 @@ export default function Quotations() {
                                   const newItems = [...items];
                                   const subtotal = newItems[index].closetConfig?.subtotal || 0;
                                   const transport = newItems[index].includesFixedCosts
-                                    ? (newItems[index].fixedCostsAmount ?? 600000) : 0;
+                                    ? montoTransporte(newItems[index].fixedCostsAmount) : 0;
                                   newItems[index] = {
                                     ...newItems[index],
                                     quantity: String(qty),

@@ -8,7 +8,7 @@ import { mensajeAvisoInstalacion } from "@shared/avisoInstalacion";
 
 // Botón «Avisar instalación»: elige día y hora, revisa el mensaje corto y abre WhatsApp con el texto listo.
 // Si `alerta` (ya hay fotos de armado) y aún no se ha avisado, el botón titila en dorado/rojo para que no se pase el aviso.
-export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta }: { nombre: string; telefono?: string | null; producto: string; projectId?: number; alerta?: boolean }) {
+export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta, instalando }: { nombre: string; telefono?: string | null; producto: string; projectId?: number; alerta?: boolean; instalando?: boolean }) {
   const clave = `aviso_instalacion_${projectId ?? "x"}`;
   const [avisado, setAvisado] = useState<string | null>(() => { try { return localStorage.getItem(clave); } catch { return null; } });
   const [abierto, setAbierto] = useState(false);
@@ -37,16 +37,23 @@ export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta
     setAbierto(false);
   };
   const titila = !!alerta && !avisado;
+  const marcarAvisado = () => {
+    const marca = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+    try { localStorage.setItem(clave, marca); } catch {}
+    setAvisado(marca);
+  };
+  // Ya se subieron fotos de instalación: el aviso ya no tiene sentido y se apaga.
+  if (instalando) return null;
 
   return (
     <>
       <Button
-        className={`w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 ${titila ? "animate-pulse bg-red-600 hover:bg-red-700 text-white border-yellow-400 ring-2 ring-red-500/60" : "bg-[#D4A017] hover:bg-[#b88a10] text-black border-[#D4A017]"}`}
+        className={`w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 ${titila ? "animate-pulse bg-red-600 hover:bg-red-700 text-white border-yellow-400 ring-2 ring-red-500/60" : avisado ? "bg-white hover:bg-gray-100 text-black border-gray-300" : "bg-[#D4A017] hover:bg-[#b88a10] text-black border-[#D4A017]"}`}
         onClick={() => setAbierto(true)}
       >
         <Truck className="h-6 w-6" /> {titila ? "¡Avisar instalación!" : avisado ? "Reprogramar / avisar de nuevo" : "Avisar instalación"}
       </Button>
-      {titila && <p className="text-xs text-red-400 font-semibold">Ya hay fotos de armado: avise al cliente con tiempo por si hay que cambiar la fecha.</p>}
+      {titila && <p className="text-xs text-red-400 font-semibold">Ya hay fotos de armado: avise al cliente con tiempo por si hay que cambiar la fecha. <button type="button" className="underline" onClick={marcarAvisado}>Ya le avisé</button></p>}
       {avisado && <p className="text-xs text-muted-foreground">Último aviso: {avisado}</p>}
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>

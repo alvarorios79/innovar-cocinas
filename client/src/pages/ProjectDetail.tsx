@@ -867,7 +867,7 @@ Por favor envie la notificacion al cliente desde el numero oficial de Innovar.${
                         <Phone className="h-4 w-4 text-muted-foreground" />
                         <strong>Teléfono:</strong> {projectDetail.client?.whatsappPhone}
                       </p>
-                      <AvisoInstalacion nombre={projectDetail.client?.name || ""} telefono={projectDetail.client?.whatsappPhone} projectId={projectId} alerta={(projectDetail.photos || []).some((ph: any) => ph.subcategory === "armado") && !["trabajando_instalacion", "entregado"].includes(projectDetail.status as string)} producto={({ cocina: "cocina", closet: "closet", puertas: "puertas", centro_tv: "centro de TV" } as Record<string, string>)[projectDetail.workType as string] || "proyecto"} />
+                      <AvisoInstalacion nombre={projectDetail.client?.name || ""} telefono={projectDetail.client?.whatsappPhone} projectId={projectId} instalando={(projectDetail.photos || []).some((ph: any) => ph.subcategory === "proceso_instalacion")} alerta={(projectDetail.photos || []).some((ph: any) => ph.subcategory === "armado") && !["trabajando_instalacion", "entregado"].includes(projectDetail.status as string)} producto={({ cocina: "cocina", closet: "closet", puertas: "puertas", centro_tv: "centro de TV" } as Record<string, string>)[projectDetail.workType as string] || "proyecto"} />
                       <p className="flex items-center gap-2">
                         <Mail className="h-4 w-4 text-muted-foreground" />
                         <strong>Email:</strong> {projectDetail.client?.email || "N/A"}

@@ -37,6 +37,7 @@ import { OperatorDailyProjects } from "@/components/OperatorDailyProjects";
 import { DailyMotivation } from "@/components/DailyMotivation";
 import { LazyImage } from "@/components/LazyImage";
 import { downloadHref, isPdfUrl } from "@/lib/fileLinks";
+import { descargarSinSalir } from "@/lib/portfolioMedia";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
@@ -472,7 +473,7 @@ export function OperarioDashboard() {
                       <a href={viewingPhoto || ""} target="_blank" rel="noopener noreferrer">
                         <Button variant="secondary" size="sm">Abrir PDF</Button>
                       </a>
-                      <a href={dl}>
+                      <a href={dl} onClick={(e) => descargarSinSalir(e, dl, /\.pdf$/i.test(name) ? name : `${name}.pdf`, (m) => toast.info(m))}>
                         <Button size="sm">Descargar</Button>
                       </a>
                     </div>

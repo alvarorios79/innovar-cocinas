@@ -60,6 +60,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { AvisoInstalacion } from "@/components/AvisoInstalacion";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PhotoUploader } from "@/components/PhotoUploader";
@@ -866,6 +867,7 @@ Por favor envie la notificacion al cliente desde el numero oficial de Innovar.${
                         <Phone className="h-4 w-4 text-muted-foreground" />
                         <strong>Teléfono:</strong> {projectDetail.client?.whatsappPhone}
                       </p>
+                      <AvisoInstalacion nombre={projectDetail.client?.name || ""} telefono={projectDetail.client?.whatsappPhone} producto={({ cocina: "cocina", closet: "closet", puertas: "puertas", centro_tv: "centro de TV" } as Record<string, string>)[projectDetail.workType as string] || "proyecto"} />
                       <p className="flex items-center gap-2">
                         <Mail className="h-4 w-4 text-muted-foreground" />
                         <strong>Email:</strong> {projectDetail.client?.email || "N/A"}

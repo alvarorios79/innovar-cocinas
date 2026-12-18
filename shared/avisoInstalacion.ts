@@ -15,6 +15,6 @@ export function mensajeAvisoInstalacion(d: DatosAvisoInstalacion): string {
     `Para que todo salga bien, por favor ten en cuenta:\n` +
     `• Alguien en casa durante la jornada: 8:00 a. m.–12:00 m. y 1:00–5:00 p. m.\n` +
     `• Un baño disponible para el equipo.\n` +
-    `• Escoba, recogedor y bolsas de basura para recoger sobrantes, aserrín y empaques.\n\n` +
-    `¡Gracias! Cualquier duda, aquí estamos 🙌\n${d.vendedor ? `${d.vendedor} · ` : ""}Innovar Cocinas de Diseño`;
+    `• Escoba, recogedor y bolsas de basura para los sobrantes, aserrín y empaques.\n\n` +
+    `¡Gracias por tu ayuda! Nos vemos pronto 🙌\n${d.vendedor ? `${d.vendedor} · ` : ""}Innovar Cocinas de Diseño`;
 }

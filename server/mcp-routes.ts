@@ -139,6 +139,27 @@ const registrarPagoSchema = z.object({
   notas: z.string().optional().describe("Notas o referencia de la transferencia"),
 });
 
+const registrarGastoSchema = z.object({
+  tipo: z.enum(["proyecto", "operativo"]).describe("proyecto = compra para una obra (madera, herrajes, mano de obra…); operativo = gasto de la empresa (arriendo, gasolina, nómina…)"),
+  proyecto_id: z.number().int().positive().optional().describe("ID del proyecto (obligatorio si tipo = proyecto; sale de buscar_cliente_proyectos)"),
+  categoria: z.string().describe("Grupo de categoría. Proyecto: madera_tableros, herrajes, mano_de_obra, pintura_acabados, transporte, otros_proyecto. Operativo: bodega_admin, vehiculos, nominas, herramientas, dotacion_seguridad, viaticos_alimentacion, proveedor_insumos. Ver categorias_gastos"),
+  subcategoria: z.string().describe("Subcategoría o proveedor dentro del grupo, ej. mademax, el_ebanista, arriendo, gasolina_moto. Ver categorias_gastos"),
+  descripcion: z.string().min(2).describe("Qué se compró o pagó"),
+  monto: z.number().positive().describe("Valor en pesos colombianos"),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Fecha del gasto AAAA-MM-DD (Colombia)"),
+  proveedor: z.string().optional().describe("Nombre del proveedor si no está en la lista (se agrega a la descripción)"),
+  comprobante_url: z.string().url().optional().describe("Enlace del comprobante (opcional)"),
+});
+
+const buscarGastosSchema = z.object({
+  tipo: z.enum(["proyecto", "operativo"]).optional(),
+  proyecto_id: z.number().int().positive().optional(),
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fecha desde AAAA-MM-DD"),
+  hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fecha hasta AAAA-MM-DD"),
+  texto: z.string().optional().describe("Parte de la descripción, categoría o proveedor"),
+  limite: z.number().int().min(1).max(100).optional().describe("Máximo de resultados (30 por defecto)"),
+});
+
 const VALIDOS = ["cocina", "closet", "puerta", "centro_tv", "herrajes", "mesones", "mueble_cocina", "acabados_especiales", "otro"];
 const HERRAMIENTAS: Herramienta[] = [
   {
@@ -383,6 +404,80 @@ const HERRAMIENTAS: Herramienta[] = [
       const pagado = todos.reduce((t, x) => t + (x.movementType === "payment" ? Number(x.amount) : 0), 0);
       const total = p.totalAmount != null ? Number(p.totalAmount) : null;
       return `Pago registrado. ID: ${r.id} · Proyecto ${p.id} «${p.name}» · ${a.tipo} · ${a.monto} el ${a.fecha}${a.metodo ? ` · ${a.metodo}` : ""}. Pagado en total: ${pagado}${total != null ? ` de ${total} (saldo ${total - pagado})` : ""}.`;
+    },
+  },
+  {
+    name: "categorias_gastos",
+    title: "Categorías de gastos",
+    description: "SOLO LECTURA. Devuelve las listas fijas de categorías y proveedores de gastos del CRM (de proyecto y operativos) con sus códigos, para usar en registrar_gasto.",
+    schema: z.object({}),
+    async run() {
+      const { OPERATIVE_HIERARCHY, PROJECT_HIERARCHY } = await import("../shared/expenseCategories");
+      const f = (h: Record<string, any>) => Object.entries(h).map(([k, v]: [string, any]) => ({ categoria: k, nombre: v.label, subcategorias: v.subcategories.map((x: any) => `${x.value} (${x.label})`) }));
+      return JSON.stringify({ proyecto: f(PROJECT_HIERARCHY), operativo: f(OPERATIVE_HIERARCHY) }, null, 2);
+    },
+  },
+  {
+    name: "buscar_gastos",
+    title: "Buscar gastos",
+    description: "SOLO LECTURA. Busca gastos registrados (no borrados) por tipo, proyecto, rango de fechas o texto. Devuelve ID, tipo, proyecto, categoría, subcategoría, descripción, monto y fecha, y el total. Úsala antes de registrar_gasto para no duplicar.",
+    schema: buscarGastosSchema,
+    async run(a: z.infer<typeof buscarGastosSchema>) {
+      const db = await import("./db");
+      const { getCategoryLabel } = await import("../shared/expenseCategories");
+      const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const dia = (v: any) => new Date(new Date(String(v).includes("T") ? String(v) : String(v).replace(" ", "T") + "Z").getTime() - 5 * 3600_000).toISOString().slice(0, 10);
+      let filas: any[] = await db.getAllExpenses();
+      if (a.tipo) filas = filas.filter((e) => e.expenseType === (a.tipo === "proyecto" ? "materiales_proyecto" : "gasto_operativo"));
+      if (a.proyecto_id) filas = filas.filter((e) => e.projectId === a.proyecto_id);
+      if (a.desde) filas = filas.filter((e) => dia(e.expenseDate) >= a.desde!);
+      if (a.hasta) filas = filas.filter((e) => dia(e.expenseDate) <= a.hasta!);
+      const etiqueta = (e: any) => { try { return getCategoryLabel(e.operativeCategory || "", e.subcategory); } catch { return e.operativeCategory || ""; } };
+      if (a.texto) { const q = norm(a.texto); filas = filas.filter((e) => norm(`${e.description} ${etiqueta(e)} ${e.subcategory || ""}`).includes(q)); }
+      filas.sort((p, q) => dia(q.expenseDate).localeCompare(dia(p.expenseDate)) || q.id - p.id);
+      const total = filas.reduce((t, e) => t + Number(e.amount), 0);
+      if (!filas.length) return "No hay gastos con esos filtros.";
+      return JSON.stringify({ cantidad: filas.length, total, gastos: filas.slice(0, a.limite ?? 30).map((e) => ({
+        id: e.id, tipo: e.expenseType === "materiales_proyecto" ? "proyecto" : "operativo", proyecto_id: e.projectId, proyecto: e.projectId ? e.projectClientName : null,
+        categoria: etiqueta(e), subcategoria: e.subcategory, descripcion: e.description, monto: Number(e.amount), fecha: dia(e.expenseDate), comprobante: e.receiptUrl || e.supportUrl || null })) }, null, 2);
+    },
+  },
+  {
+    name: "registrar_gasto",
+    title: "Registrar gasto",
+    description: "ESCRIBE en el CRM: registra un gasto igual que la pantalla Contabilidad (expenses.create). tipo «proyecto» exige proyecto_id; tipo «operativo» es de la empresa. La categoría y la subcategoría se validan contra las listas fijas (ver categorias_gastos). Confirma con el dueño monto, fecha y destino ANTES de llamarla. No registra si ya existe un gasto del mismo monto, fecha y proyecto (u operativo) con la misma subcategoría. El borrado lo hace un administrador en el CRM.",
+    schema: registrarGastoSchema,
+    async run(a: z.infer<typeof registrarGastoSchema>, caller) {
+      const db = await import("./db");
+      const { OPERATIVE_HIERARCHY, PROJECT_HIERARCHY, PROJECT_GROUP_TO_CATEGORY } = await import("../shared/expenseCategories");
+      const jer = a.tipo === "proyecto" ? PROJECT_HIERARCHY : OPERATIVE_HIERARCHY;
+      const grupo = jer[a.categoria];
+      if (!grupo) throw new Error(`Categoría «${a.categoria}» no válida para gastos de ${a.tipo}. Usa categorias_gastos. No se registró nada.`);
+      if (!grupo.subcategories.some((x) => x.value === a.subcategoria)) throw new Error(`Subcategoría «${a.subcategoria}» no válida en «${a.categoria}». Opciones: ${grupo.subcategories.map((x) => x.value).join(", ")}. No se registró nada.`);
+      let proyecto: any = null;
+      if (a.tipo === "proyecto") {
+        if (!a.proyecto_id) throw new Error("Un gasto de proyecto necesita proyecto_id (búscalo con buscar_cliente_proyectos). No se registró nada.");
+        proyecto = await db.getProjectById(a.proyecto_id);
+        if (!proyecto) throw new Error("Proyecto no encontrado. No se registró nada.");
+      }
+      const dia = (v: any) => new Date(new Date(String(v).includes("T") ? String(v) : String(v).replace(" ", "T") + "Z").getTime() - 5 * 3600_000).toISOString().slice(0, 10);
+      const previos: any[] = await db.getAllExpenses();
+      const dup = previos.find((e) => Math.round(Number(e.amount)) === Math.round(a.monto) && dia(e.expenseDate) === a.fecha && e.subcategory === a.subcategoria
+        && (a.tipo === "proyecto" ? e.projectId === a.proyecto_id : e.expenseType === "gasto_operativo"));
+      if (dup) return `NO registrado: ya existe el gasto #${dup.id} (${dup.description}, ${a.monto}, ${a.fecha}, ${a.subcategoria}). Si es otro gasto distinto, cambia la fecha o la descripción.`;
+      const descripcion = a.proveedor ? `${a.descripcion} (Proveedor: ${a.proveedor})` : a.descripcion;
+      const r: any = await caller.expenses.create({
+        expenseType: a.tipo === "proyecto" ? "materiales_proyecto" : "gasto_operativo",
+        projectId: a.proyecto_id,
+        generalCategory: a.tipo === "proyecto" ? (PROJECT_GROUP_TO_CATEGORY[a.categoria] || "materiales") : "servicios",
+        operativeCategory: a.categoria,
+        subcategory: a.subcategoria,
+        description: descripcion,
+        amount: a.monto,
+        expenseDate: new Date(`${a.fecha}T12:00:00-05:00`).toISOString(),
+        receiptUrl: a.comprobante_url,
+      });
+      return `Gasto registrado. ID: ${r.expenseId} · ${a.tipo}${proyecto ? ` · Proyecto ${proyecto.id} «${proyecto.name}»` : ""} · ${grupo.label} / ${a.subcategoria} · ${a.monto} el ${a.fecha} · ${descripcion}.`;
     },
   },
 ];

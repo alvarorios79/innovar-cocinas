@@ -55,7 +55,9 @@ export function uploadProjectVideo(projectId: number, file: File, onProgress: (p
 }
 
 /** Guarda o comparte un archivo (en el celular abre "Compartir" para guardarlo en la galería). */
-export async function saveOrShare(blob: Blob, fileName: string, preferShare = false): Promise<"shared" | "downloaded"> {
+export const esTactil = (): boolean => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
+export async function saveOrShare(blob: Blob, fileName: string, preferShare = false): Promise<"shared" | "downloaded" | "blocked"> {
   const file = new File([blob], fileName, { type: blob.type });
   const nav: any = navigator;
   if (preferShare && nav.canShare?.({ files: [file] })) {
@@ -66,6 +68,9 @@ export async function saveOrShare(blob: Blob, fileName: string, preferShare = fa
       if (e?.name === "AbortError") return "shared";
     }
   }
+  // En el celular (sobre todo la app instalada en iPhone) descargar con un enlace abre una vista previa del sistema
+  // sin botón para cerrar y la persona queda atrapada: ahí NUNCA se navega; se avisa para que use «Compartir» o mantenga presionada la imagen.
+  if (esTactil()) return "blocked";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = fileName;
@@ -108,4 +113,21 @@ export async function uploadPortfolioPhoto(projectId: number, section: string, f
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "No se pudo subir la foto");
   return data;
+}
+
+/**
+ * Para el onClick de un enlace con `download`: en el celular NO se navega (en el iPhone quedaba una vista previa sin botón de cerrar);
+ * se baja el archivo en segundo plano y se abre «Compartir». En computador el enlace funciona normal.
+ */
+export async function descargarSinSalir(e: { preventDefault: () => void }, url: string, name: string, avisar: (m: string) => void): Promise<void> {
+  if (!esTactil()) return;
+  e.preventDefault();
+  try {
+    const r = await fetch(url, { credentials: "include" });
+    if (!r.ok) throw new Error("descarga");
+    const how = await saveOrShare(await r.blob(), name, true);
+    if (how === "blocked") avisar("Este teléfono no permite compartir desde aquí: mantén presionada la imagen para guardarla.");
+  } catch {
+    avisar("No se pudo bajar el archivo. Inténtalo de nuevo.");
+  }
 }

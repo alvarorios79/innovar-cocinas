@@ -1,5 +1,6 @@
 import { downloadHref, isPdfUrl } from "@/lib/fileLinks";
-import { saveOrShare } from "@/lib/portfolioMedia";
+import { saveOrShare, esTactil } from "@/lib/portfolioMedia";
+import { toast } from "sonner";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useGesture } from "@use-gesture/react";
 import { 
@@ -143,6 +144,19 @@ export function FileViewer({ files, initialIndex = 0, isOpen, onClose }: FileVie
     setPosition({ x: 0, y: 0 });
   }, []);
 
+  // En el celular se baja la foto de antemano para poder abrir «Compartir» apenas se toque el botón (iOS exige que sea inmediato).
+  const cacheBlob = useRef<{ href: string; blob: Blob } | null>(null);
+  useEffect(() => {
+    const f = files[currentIndex];
+    if (!f || !esTactil()) return;
+    const nombre = f.title || `archivo-${currentIndex + 1}.jpg`;
+    const href = downloadHref(f.url, nombre);
+    if (!href || cacheBlob.current?.href === href) return;
+    let vivo = true;
+    fetch(href, { credentials: "include" }).then(r => (r.ok ? r.blob() : null)).then(blob => { if (vivo && blob) cacheBlob.current = { href, blob }; }).catch(() => {});
+    return () => { vivo = false; };
+  }, [currentIndex, files]);
+
   // Descargar archivo (con fallback para CORS de Cloudinary)
   const downloadFile = useCallback(async () => {
     const file = files[currentIndex];
@@ -151,18 +165,23 @@ export function FileViewer({ files, initialIndex = 0, isOpen, onClose }: FileVie
 
     // Archivos del almacenamiento del CRM: descarga directa por el servidor (funciona en el iPhone)
     const href = downloadHref(file.url, name);
+    const tactil = esTactil();
     if (href) {
-      // En el celular (app instalada) abrir la descarga como página deja la pantalla pegada sin poder volver:
-      // se baja el archivo en segundo plano y se abre el menú «Compartir» del teléfono; la pantalla del CRM no se mueve.
+      // Celular: nunca se navega a la descarga (en la app del iPhone queda una vista previa sin botón de cerrar).
+      // Se usa la copia ya bajada (o se baja ahora) y se abre el menú «Compartir» del teléfono.
       try {
-        const r = await fetch(href, { credentials: "include" });
-        if (r.ok) {
-          const blob = await r.blob();
-          const tactil = window.matchMedia?.("(pointer: coarse)").matches;
-          await saveOrShare(blob, name, !!tactil);
+        let blob = cacheBlob.current?.href === href ? cacheBlob.current.blob : null;
+        if (!blob) {
+          const r = await fetch(href, { credentials: "include" });
+          if (r.ok) blob = await r.blob();
+        }
+        if (blob) {
+          const how = await saveOrShare(blob, name, tactil);
+          if (how === "blocked") toast.info("Mantén presionada la foto para guardarla en tu teléfono.");
           return;
         }
-      } catch { /* si falla, se usa la descarga directa de abajo */ }
+      } catch { /* si falla, en computador se usa la descarga directa de abajo */ }
+      if (tactil) { toast.info("No se pudo abrir «Compartir». Mantén presionada la foto para guardarla."); return; }
       const a = document.createElement("a");
       a.href = href;
       a.rel = "noopener";
@@ -171,6 +190,7 @@ export function FileViewer({ files, initialIndex = 0, isOpen, onClose }: FileVie
       document.body.removeChild(a);
       return;
     }
+    if (tactil) { toast.info("Mantén presionada la foto para guardarla en tu teléfono."); return; }
 
     try {
       const response = await fetch(file.url, { mode: 'cors' });

@@ -19,7 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { SocialPostComposer } from "@/components/SocialPostComposer";
 import { confirmAction } from "@/lib/confirm";
 import { formatDate } from "@/lib/format";
-import { downloadMediaUrl, slug, uploadPortfolioPhoto, uploadProjectVideo } from "@/lib/portfolioMedia";
+import { descargarSinSalir, downloadMediaUrl, slug, uploadPortfolioPhoto, uploadProjectVideo } from "@/lib/portfolioMedia";
 import {
   AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Film, ImagePlus, Loader2, Megaphone,
   ArrowRightLeft, CheckCircle2, Circle, Copy, ListChecks, MessageCircle, Send, MoreVertical, RotateCcw, RotateCw, Star, Trash2, Video, X,
@@ -504,7 +504,7 @@ export default function PortafolioProyecto() {
                       <div className="flex items-center gap-2 px-3 py-1.5 bg-card">
                         <Film className="h-4 w-4 text-primary shrink-0" />
                         <span className="text-xs text-muted-foreground truncate flex-1">{formatBytes(v.sizeBytes) || "Video"} · {formatDate(v.createdAt)}</span>
-                        <a href={downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`)} download title="Descargar">
+                        <a href={downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`)} download title="Descargar" onClick={(e) => descargarSinSalir(e, downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`), v.fileName || `innovar-${slug(data.name)}.mp4`, (m) => toast.info(m))}>
                           <Button size="icon" variant="ghost" className="h-8 w-8"><Download className="h-4 w-4" /></Button>
                         </a>
                         {canEdit && showcaseQ.data?.videoId !== v.id && (
@@ -701,7 +701,7 @@ export default function PortafolioProyecto() {
                         </Button>
                       </>
                     )}
-                    <a href={downloadMediaUrl(m.url, `innovar-${slug(data.name)}-${m.key}.jpg`)} download>
+                    <a href={downloadMediaUrl(m.url, `innovar-${slug(data.name)}-${m.key}.jpg`)} download onClick={(e) => descargarSinSalir(e, downloadMediaUrl(m.url, `innovar-${slug(data.name)}-${m.key}.jpg`), `innovar-${slug(data.name)}-${m.key}.jpg`, (t) => toast.info(t))}>
                       <Button size="sm" variant="outline" className="h-9 gap-1"><Download className="h-4 w-4" /></Button>
                     </a>
                     {canEdit && (

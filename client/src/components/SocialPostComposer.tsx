@@ -18,7 +18,7 @@ import {
   SOCIAL_NETWORKS, SOCIAL_NETWORK_KEYS, SOCIAL_POST_TYPES, buildCaption,
   type SocialNetwork, type SocialPostType,
 } from "@shared/socialPosts";
-import { downloadMediaUrl, sameOriginMedia, saveOrShare, slug } from "@/lib/portfolioMedia";
+import { descargarSinSalir, downloadMediaUrl, sameOriginMedia, saveOrShare, slug } from "@/lib/portfolioMedia";
 import { formatDate } from "@/lib/format";
 
 type Media = { key: string; url: string; starred: boolean; folder: string };
@@ -253,6 +253,7 @@ export function SocialPostComposer({
     const name = `innovar-${slug(data.name)}-${type}-${format}.jpg`;
     const how = await saveOrShare(blob, name, share);
     if (how === "downloaded") toast.success("Imagen descargada");
+    if (how === "blocked") toast.info("Este teléfono no permite compartir desde aquí: mantén presionada la imagen para guardarla.");
   };
 
   const copyCaption = async () => {
@@ -303,7 +304,7 @@ export function SocialPostComposer({
                       <video src={v.url} controls preload="metadata" playsInline className="w-full max-h-[360px]" />
                       <div className="flex items-center justify-between gap-2 px-3 py-2 bg-card">
                         <span className="text-xs text-muted-foreground truncate">{v.fileName || "Video"} · {formatDate(v.createdAt)}</span>
-                        <a href={downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`)} download>
+                        <a href={downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`)} download onClick={(e) => descargarSinSalir(e, downloadMediaUrl(v.url, v.fileName || `innovar-${slug(data.name)}.mp4`), v.fileName || `innovar-${slug(data.name)}.mp4`, (m) => toast.info(m))}>
                           <Button size="sm" variant="outline" className="h-7 gap-1"><Download className="h-3.5 w-3.5" />Descargar</Button>
                         </a>
                       </div>

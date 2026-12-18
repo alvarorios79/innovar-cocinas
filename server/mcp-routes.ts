@@ -125,6 +125,20 @@ async function armarItems(a: any, caller: any): Promise<any[]> {
   return items.map((it, i) => ({ ...it, itemNumber: i + 1 }));
 }
 
+const buscarClienteSchema = z.object({
+  texto: z.string().min(2).describe("Parte del nombre, del WhatsApp (solo dígitos) o de la cédula del cliente"),
+});
+
+const registrarPagoSchema = z.object({
+  proyecto_id: z.number().int().positive().describe("ID del proyecto (sale de buscar_cliente_proyectos)"),
+  monto: z.number().positive().describe("Monto recibido en pesos colombianos, ej. 989400"),
+  tipo: z.enum(["advance", "final", "partial", "other"]).describe("advance = anticipo, final = pago final, partial = abono parcial, other = otro"),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Fecha del pago AAAA-MM-DD (Colombia)"),
+  hora: z.string().regex(/^\d{2}:\d{2}$/).optional().describe("Hora HH:MM (Colombia), opcional"),
+  metodo: z.string().optional().describe("Método, ej. «Transferencia Bancolombia»"),
+  notas: z.string().optional().describe("Notas o referencia de la transferencia"),
+});
+
 const VALIDOS = ["cocina", "closet", "puerta", "centro_tv", "herrajes", "mesones", "mueble_cocina", "acabados_especiales", "otro"];
 const HERRAMIENTAS: Herramienta[] = [
   {
@@ -315,6 +329,60 @@ const HERRAMIENTAS: Herramienta[] = [
       const c: any = await db.getClientById(a.cliente_id);
       const cita = `${process.env.APP_URL || "https://innovar-cocinas.onrender.com"}/cita?token=${r.appointmentToken}`;
       return `Cita agendada. ID: ${r.id} · Cliente: ${c?.name ?? a.cliente_id} · ${a.fecha} a las ${a.hora} · Trabajo: ${a.tipos_trabajo.join(", ")} · Asignada a: ${medidor.name} (ya la ve en su portal). Enlace de la cita para el cliente (confirmar/cancelar/reagendar): ${cita}`;
+    },
+  },
+  {
+    name: "buscar_cliente_proyectos",
+    title: "Buscar cliente y sus proyectos",
+    description: "SOLO LECTURA. Busca clientes por nombre, WhatsApp o cédula y devuelve, de cada uno, sus proyectos (ID, nombre, estado, valor total) con lo pagado hasta hoy y el saldo. Úsala para hallar el proyecto_id antes de registrar_pago.",
+    schema: buscarClienteSchema,
+    async run(a: z.infer<typeof buscarClienteSchema>) {
+      const db = await import("./db");
+      const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const q = norm(a.texto.trim()), dig = a.texto.replace(/\D/g, "");
+      const todos: any[] = await db.getAllClients();
+      const hallados = todos.filter((c) => q.split(/\s+/).every((w) => norm(String(c.name || "")).includes(w))
+        || (dig.length >= 6 && (String(c.whatsappPhone || "").replace(/\D/g, "").includes(dig) || String(c.identificationNumber || "").replace(/\D/g, "").includes(dig)))).slice(0, 10);
+      if (!hallados.length) return "No encontré clientes con ese texto.";
+      const out: any[] = [];
+      for (const c of hallados) {
+        const proys: any[] = (await db.getProjectsByClientId(c.id)).filter((p: any) => !p.deletedAt);
+        const lista: any[] = [];
+        for (const p of proys) {
+          const pagos: any[] = await db.getPaymentsByProject(p.id);
+          const pagado = pagos.reduce((t, x) => t + (x.movementType === "payment" ? Number(x.amount) : 0), 0);
+          const total = p.totalAmount != null ? Number(p.totalAmount) : null;
+          lista.push({ proyecto_id: p.id, nombre: p.name, estado: p.status, valor_total: total, pagado, saldo: total != null ? total - pagado : null,
+            pagos: pagos.slice(0, 8).map((x) => ({ id: x.id, monto: Number(x.amount), tipo: x.type, movimiento: x.movementType, fecha: x.receivedAt, metodo: x.method })) });
+        }
+        out.push({ cliente_id: c.id, nombre: c.name, whatsapp: c.whatsappPhone, proyectos: lista });
+      }
+      return JSON.stringify(out, null, 2);
+    },
+  },
+  {
+    name: "registrar_pago",
+    title: "Registrar pago de un proyecto",
+    description: "ESCRIBE en el CRM: registra un pago recibido en un proyecto (igual que Contabilidad → payments.create): monto, tipo (anticipo/final/parcial/otro), fecha, método y notas. Confirma con el dueño el proyecto y el monto ANTES de llamarla. No hay deshacer desde aquí (solo un administrador puede borrarlo en el CRM). Para evitar duplicados, si ya existe un pago del mismo monto y fecha en ese proyecto NO lo registra y lo avisa.",
+    schema: registrarPagoSchema,
+    async run(a: z.infer<typeof registrarPagoSchema>, caller) {
+      const db = await import("./db");
+      const p: any = await db.getProjectById(a.proyecto_id);
+      if (!p) throw new Error("Proyecto no encontrado. No se registró nada.");
+      const recibido = new Date(`${a.fecha}T${a.hora || "12:00"}:00-05:00`);
+      if (isNaN(recibido.getTime())) throw new Error("Fecha u hora inválida.");
+      const previos: any[] = await db.getPaymentsByProject(a.proyecto_id);
+      const dup = previos.find((x) => Math.round(Number(x.amount)) === Math.round(a.monto) && x.movementType === "payment"
+        && new Date(new Date(String(x.receivedAt).includes("T") ? String(x.receivedAt) : String(x.receivedAt).replace(" ", "T") + "Z").getTime() - 5 * 3600_000).toISOString().slice(0, 10) === a.fecha);
+      if (dup) return `NO registrado: el proyecto ${p.id} (${p.name}) ya tiene un pago de ${a.monto} del ${a.fecha} (pago #${dup.id}). Si es otro pago distinto, cambia la fecha o la hora.`;
+      const r: any = await caller.payments.create({
+        projectId: a.proyecto_id, amount: a.monto, type: a.tipo, receivedAt: recibido,
+        method: a.metodo, notes: a.notas, movementType: "payment",
+      });
+      const todos: any[] = await db.getPaymentsByProject(a.proyecto_id);
+      const pagado = todos.reduce((t, x) => t + (x.movementType === "payment" ? Number(x.amount) : 0), 0);
+      const total = p.totalAmount != null ? Number(p.totalAmount) : null;
+      return `Pago registrado. ID: ${r.id} · Proyecto ${p.id} «${p.name}» · ${a.tipo} · ${a.monto} el ${a.fecha}${a.metodo ? ` · ${a.metodo}` : ""}. Pagado en total: ${pagado}${total != null ? ` de ${total} (saldo ${total - pagado})` : ""}.`;
     },
   },
 ];

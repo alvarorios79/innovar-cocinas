@@ -18,3 +18,16 @@ export function mensajeAvisoInstalacion(d: DatosAvisoInstalacion): string {
     `• Escoba, recogedor y bolsas de basura para los sobrantes, aserrín y empaques.\n\n` +
     `¡Gracias por tu ayuda! Nos vemos pronto 🙌\n${d.vendedor ? `${d.vendedor} · ` : ""}Innovar Cocinas de Diseño`;
 }
+
+export interface DatosVisitaRegreso extends DatosAvisoInstalacion { detalle: string }
+
+/** Segunda visita: la cocina ya está instalada pero queda un detalle pendiente (albañilería, tubos, ajustes…). */
+export function mensajeVisitaRegreso(d: DatosVisitaRegreso): string {
+  return `Hola ${primero(d.nombre)} 👋 ¡Tu ${d.producto} ya quedó instalada!\n\n` +
+    `Nos queda un detalle pendiente: *${d.detalle.trim() || "[escribe aquí el detalle]"}*.\n\n` +
+    `📅 Volvemos el *${d.dia}*${d.hora ? ` a las *${d.hora}*` : ""} para dejarlo listo.\n\n` +
+    `Por favor ten en cuenta:\n` +
+    `• Que ese detalle esté resuelto por tu lado, si depende de albañil, plomero u otro oficio.\n` +
+    `• Alguien en casa durante la visita.\n\n` +
+    `¡Gracias por tu paciencia! Nos vemos pronto 🙌\n${d.vendedor ? `${d.vendedor} · ` : ""}Innovar Cocinas de Diseño`;
+}

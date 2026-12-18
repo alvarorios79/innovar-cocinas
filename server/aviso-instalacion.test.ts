@@ -9,3 +9,11 @@ describe("Aviso de instalación", () => {
     expect(m.length).toBeLessThan(700);
   });
 });
+
+import { mensajeVisitaRegreso } from "../shared/avisoInstalacion";
+describe("Segunda visita", () => {
+  it("incluye el detalle pendiente, el día y que alguien esté en casa", () => {
+    const m = mensajeVisitaRegreso({ nombre: "MARTHA", producto: "cocina", dia: "sábado 20 de diciembre", hora: "8:00 a. m.", detalle: "mover los tubos" });
+    expect(m).toContain("mover los tubos"); expect(m).toContain("sábado 20 de diciembre"); expect(m).toMatch(/Alguien en casa/);
+  });
+});

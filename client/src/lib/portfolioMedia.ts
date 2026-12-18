@@ -57,7 +57,30 @@ export function uploadProjectVideo(projectId: number, file: File, onProgress: (p
 /** Guarda o comparte un archivo (en el celular abre "Compartir" para guardarlo en la galería). */
 export const esTactil = (): boolean => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
+/** Tipo real del archivo: el servidor a veces lo entrega como «octet-stream» y WhatsApp lo recibe como un archivo que no se puede ver. */
+async function tipoReal(blob: Blob, fileName: string): Promise<{ blob: Blob; fileName: string }> {
+  const t = (blob.type || "").toLowerCase();
+  if (/^(image|video)\//.test(t) || t === "application/pdf") return { blob, fileName };
+  const h = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const asc = (a: number, b: number) => String.fromCharCode.apply(null, Array.from(h.slice(a, b)));
+  let tipo = "", ext = "";
+  if (h[0] === 0xff && h[1] === 0xd8) { tipo = "image/jpeg"; ext = "jpg"; }
+  else if (h[0] === 0x89 && asc(1, 4) === "PNG") { tipo = "image/png"; ext = "png"; }
+  else if (asc(0, 4) === "%PDF") { tipo = "application/pdf"; ext = "pdf"; }
+  else if (asc(0, 4) === "RIFF" && asc(8, 12) === "WEBP") { tipo = "image/webp"; ext = "webp"; }
+  else if (asc(4, 8) === "ftyp") { tipo = asc(8, 12).startsWith("hei") ? "image/heic" : "video/mp4"; ext = tipo === "image/heic" ? "heic" : "mp4"; }
+  else {
+    const e = (fileName.split(".").pop() || "").toLowerCase();
+    const mapa: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", mp4: "video/mp4", mov: "video/quicktime" };
+    if (mapa[e]) { tipo = mapa[e]; ext = e; }
+  }
+  if (!tipo) return { blob, fileName };
+  const base = fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "");
+  return { blob: new Blob([blob], { type: tipo }), fileName: `${base}.${ext}` };
+}
+
 export async function saveOrShare(blob: Blob, fileName: string, preferShare = false): Promise<"shared" | "downloaded" | "blocked"> {
+  ({ blob, fileName } = await tipoReal(blob, fileName));
   const file = new File([blob], fileName, { type: blob.type });
   const nav: any = navigator;
   if (preferShare && nav.canShare?.({ files: [file] })) {

@@ -85,7 +85,7 @@ export async function saveOrShare(blob: Blob, fileName: string, preferShare = fa
   // WhatsApp las reciba como foto y se vean; el archivo tal cual del almacenamiento a veces llegaba como «Foto 62 KB» sin imagen.
   if (preferShare && /^image\/(jpeg|png|webp)$/.test(blob.type)) {
     try {
-      const nuevo = await shrinkImage(new File([blob], fileName, { type: blob.type }));
+      const nuevo = await shrinkImage(new File([blob], fileName, { type: blob.type }), 6000, 0.97);   // sin reducir tamaño y con calidad casi máxima
       if (nuevo && nuevo.type === "image/jpeg" && nuevo.size > 0) {
         blob = nuevo;
         fileName = fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "") + ".jpg";
@@ -119,7 +119,7 @@ export async function saveOrShare(blob: Blob, fileName: string, preferShare = fa
  * Reduce la foto antes de subirla (máx. 2400 px, JPEG): una foto del celular de 4–8 MB queda en ~0,5–1 MB
  * y se ve igual de bien en redes. Si el navegador no la puede abrir (p. ej. HEIC en Chrome), se sube tal cual.
  */
-export async function shrinkImage(file: File, maxSide = 2400): Promise<Blob> {
+export async function shrinkImage(file: File, maxSide = 2400, calidad = 0.88): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -128,7 +128,7 @@ export async function shrinkImage(file: File, maxSide = 2400): Promise<Blob> {
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close?.();
-    const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.88));
+    const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", calidad));
     return blob || file;
   } catch {
     return file;

@@ -42,7 +42,7 @@ export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta
     }
     setAbierto(false);
   };
-  const titila = !!alerta && !avisado;
+  const titila = !!alerta && !avisado && !regreso;
   const marcarAvisado = () => {
     const marca = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "short" });
     try { localStorage.setItem(clave, marca); } catch {}
@@ -52,10 +52,10 @@ export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta
   return (
     <>
       <Button
-        className={regreso ? "w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 bg-black hover:bg-neutral-900 text-yellow-400 border-yellow-400" : `w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 ${titila ? "animate-pulse bg-red-600 hover:bg-red-700 text-white border-yellow-400 ring-2 ring-red-500/60" : avisado ? "bg-white hover:bg-gray-100 text-black border-gray-300" : "bg-[#D4A017] hover:bg-[#b88a10] text-black border-[#D4A017]"}`}
+        className={regreso ? "w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 whitespace-nowrap bg-black hover:bg-neutral-900 text-yellow-400 border-yellow-400" : `w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 ${titila ? "animate-pulse bg-red-600 hover:bg-red-700 text-white border-yellow-400 ring-2 ring-red-500/60" : avisado ? "bg-white hover:bg-gray-100 text-black border-gray-300" : "bg-[#D4A017] hover:bg-[#b88a10] text-black border-[#D4A017]"}`}
         onClick={() => setAbierto(true)}
       >
-        <Truck className="h-6 w-6" /> {regreso ? "Segunda visita (detalles pendientes)" : titila ? "¡Avisar instalación!" : avisado ? "Reprogramar / avisar de nuevo" : "Avisar instalación"}
+        <Truck className="h-6 w-6" /> {regreso ? "Instalación detalles" : titila ? "¡Avisar instalación!" : avisado ? "Reprogramar / avisar de nuevo" : "Avisar instalación"}
       </Button>
       {titila && <p className="text-xs text-red-400 font-semibold">Ya hay fotos de armado: avise al cliente con tiempo por si hay que cambiar la fecha. <button type="button" className="underline" onClick={marcarAvisado}>Ya le avisé</button></p>}
       {avisado && <p className="text-xs text-muted-foreground">Último aviso: {avisado}</p>}

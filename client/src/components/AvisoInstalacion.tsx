@@ -33,7 +33,7 @@ export function AvisoInstalacion({ nombre, telefono, producto }: { nombre: strin
 
   return (
     <>
-      <Button size="sm" variant="outline" className="gap-1" onClick={() => setAbierto(true)}><Truck className="h-4 w-4" /> Avisar instalación</Button>
+      <Button className="w-full gap-2 bg-[#00BCD4] hover:bg-[#00a5ba] text-black font-bold text-sm h-10 shadow-md" onClick={() => setAbierto(true)}><Truck className="h-5 w-5" /> Avisar instalación</Button>
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>
           <DialogHeader>

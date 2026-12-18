@@ -81,6 +81,17 @@ async function tipoReal(blob: Blob, fileName: string): Promise<{ blob: Blob; fil
 
 export async function saveOrShare(blob: Blob, fileName: string, preferShare = false): Promise<"shared" | "downloaded" | "blocked"> {
   ({ blob, fileName } = await tipoReal(blob, fileName));
+  // Fotos en el celular: se rehacen como un JPG nuevo y limpio (igual que hace WhatsApp con las fotos de la galería) para que
+  // WhatsApp las reciba como foto y se vean; el archivo tal cual del almacenamiento a veces llegaba como «Foto 62 KB» sin imagen.
+  if (preferShare && /^image\/(jpeg|png|webp)$/.test(blob.type)) {
+    try {
+      const nuevo = await shrinkImage(new File([blob], fileName, { type: blob.type }));
+      if (nuevo && nuevo.type === "image/jpeg" && nuevo.size > 0) {
+        blob = nuevo;
+        fileName = fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "") + ".jpg";
+      }
+    } catch { /* se comparte el original */ }
+  }
   const file = new File([blob], fileName, { type: blob.type });
   const nav: any = navigator;
   if (preferShare && nav.canShare?.({ files: [file] })) {

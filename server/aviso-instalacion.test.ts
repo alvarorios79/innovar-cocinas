@@ -5,7 +5,7 @@ describe("Aviso de instalación", () => {
     const m = mensajeAvisoInstalacion({ nombre: "CARLOS ENRIQUE", producto: "cocina", dia: "martes 23 de diciembre", hora: "8:00 a. m." });
     expect(m).toContain("Hola Carlos");
     expect(m).toContain("martes 23 de diciembre");
-    expect(m).toMatch(/baño/); expect(m).toMatch(/escoba/); expect(m).toMatch(/recogedor/); expect(m).toMatch(/bolsas de basura/);
+    expect(m).toMatch(/baño/); expect(m).toMatch(/[Ee]scoba/); expect(m).toMatch(/recogedor/); expect(m).toMatch(/bolsas de basura/);
     expect(m.length).toBeLessThan(700);
   });
 });

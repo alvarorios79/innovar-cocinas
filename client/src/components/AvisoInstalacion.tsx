@@ -7,7 +7,10 @@ import { toast } from "sonner";
 import { mensajeAvisoInstalacion } from "@shared/avisoInstalacion";
 
 // Botón «Avisar instalación»: elige día y hora, revisa el mensaje corto y abre WhatsApp con el texto listo.
-export function AvisoInstalacion({ nombre, telefono, producto }: { nombre: string; telefono?: string | null; producto: string }) {
+// Si `alerta` (ya hay fotos de armado) y aún no se ha avisado, el botón titila en dorado/rojo para que no se pase el aviso.
+export function AvisoInstalacion({ nombre, telefono, producto, projectId, alerta }: { nombre: string; telefono?: string | null; producto: string; projectId?: number; alerta?: boolean }) {
+  const clave = `aviso_instalacion_${projectId ?? "x"}`;
+  const [avisado, setAvisado] = useState<string | null>(() => { try { return localStorage.getItem(clave); } catch { return null; } });
   const [abierto, setAbierto] = useState(false);
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("08:00");
@@ -28,12 +31,23 @@ export function AvisoInstalacion({ nombre, telefono, producto }: { nombre: strin
     if (!raw) { toast.error("El cliente no tiene teléfono registrado"); return; }
     if (!texto.trim()) { toast.error("Elige el día de la instalación"); return; }
     window.open(`https://wa.me/${raw.length > 10 ? raw : "57" + raw}?text=${encodeURIComponent(texto)}`, "_blank", "noopener,noreferrer");
+    const marca = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "short" }) + ` · para el ${fecha}`;
+    try { localStorage.setItem(clave, marca); } catch {}
+    setAvisado(marca);
     setAbierto(false);
   };
+  const titila = !!alerta && !avisado;
 
   return (
     <>
-      <Button className="w-full gap-2 bg-[#00BCD4] hover:bg-[#00a5ba] text-black font-bold text-sm h-10 shadow-md" onClick={() => setAbierto(true)}><Truck className="h-5 w-5" /> Avisar instalación</Button>
+      <Button
+        className={`w-full gap-2 font-bold text-sm h-11 shadow-lg border-2 ${titila ? "animate-pulse bg-red-600 hover:bg-red-700 text-white border-yellow-400 ring-2 ring-red-500/60" : "bg-[#D4A017] hover:bg-[#b88a10] text-black border-[#D4A017]"}`}
+        onClick={() => setAbierto(true)}
+      >
+        <Truck className="h-6 w-6" /> {titila ? "¡Avisar instalación!" : avisado ? "Reprogramar / avisar de nuevo" : "Avisar instalación"}
+      </Button>
+      {titila && <p className="text-xs text-red-400 font-semibold">Ya hay fotos de armado: avise al cliente con tiempo por si hay que cambiar la fecha.</p>}
+      {avisado && <p className="text-xs text-muted-foreground">Último aviso: {avisado}</p>}
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>
           <DialogHeader>

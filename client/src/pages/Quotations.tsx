@@ -107,7 +107,8 @@ const INNOVAR_NOTAS_DEFAULT = `• Los precios están sujetos a cambio si los ma
 • El color, veta y textura exacta del material pueden variar levemente según disponibilidad del proveedor.
 • La medición final se realizará después del anticipo. Pequeñas variaciones de medida no generan ajuste de precio.
 • El valor del mesón (Granito, Quarzone y Sinterizado) corresponde a modelos estándar nacionales. Vetas especiales, modelos importados o de colección tienen costos adicionales que se cotizan por separado según la selección del cliente.
-• El cliente se compromete a garantizar acceso al lugar de instalación en jornada completa (8:00 a.m. – 12:00 m. y 1:00 p.m. – 5:00 p.m.) durante todos los días requeridos para la instalación. Interrupciones, restricciones de horario o condiciones del sitio que impidan el trabajo normal podrán generar costos adicionales por desplazamiento, reprogramación o tiempos improductivos del equipo instalador.`;
+• El cliente se compromete a garantizar acceso al lugar de instalación en jornada completa (8:00 a.m. – 12:00 m. y 1:00 p.m. – 5:00 p.m.) durante todos los días requeridos para la instalación. Interrupciones, restricciones de horario o condiciones del sitio que impidan el trabajo normal podrán generar costos adicionales por desplazamiento, reprogramación o tiempos improductivos del equipo instalador.
+• Durante la instalación el cliente debe disponer de un baño para uso del equipo y facilitar escoba, recogedor y bolsas de basura para recoger sobrantes, aserrín y empaques.`;
 
 // ─── Generadores de descripción automática ────────────────────────────────────
 // Campo numérico que permite escribir libremente (ej. "0.", "0.7") sin que el valor guardado (0) borre lo tecleado.

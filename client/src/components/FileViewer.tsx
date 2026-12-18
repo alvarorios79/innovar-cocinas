@@ -1,4 +1,5 @@
 import { downloadHref, isPdfUrl } from "@/lib/fileLinks";
+import { saveOrShare } from "@/lib/portfolioMedia";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useGesture } from "@use-gesture/react";
 import { 
@@ -151,6 +152,17 @@ export function FileViewer({ files, initialIndex = 0, isOpen, onClose }: FileVie
     // Archivos del almacenamiento del CRM: descarga directa por el servidor (funciona en el iPhone)
     const href = downloadHref(file.url, name);
     if (href) {
+      // En el celular (app instalada) abrir la descarga como página deja la pantalla pegada sin poder volver:
+      // se baja el archivo en segundo plano y se abre el menú «Compartir» del teléfono; la pantalla del CRM no se mueve.
+      try {
+        const r = await fetch(href, { credentials: "include" });
+        if (r.ok) {
+          const blob = await r.blob();
+          const tactil = window.matchMedia?.("(pointer: coarse)").matches;
+          await saveOrShare(blob, name, !!tactil);
+          return;
+        }
+      } catch { /* si falla, se usa la descarga directa de abajo */ }
       const a = document.createElement("a");
       a.href = href;
       a.rel = "noopener";
